@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Ejecuta la orden «arviko» (importar, buscar, comparar…). Compila solo si el código cambió.
+set -euo pipefail
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export JAVA_HOME="${JAVA_HOME:-$HOME/.local/opt/jdk-17.0.21.1+2}"
+BIN="$RAIZ/cli/build/install/arviko/bin/arviko"
+MARCA="$RAIZ/cli/build/install/.compilado"
+if [ ! -x "$BIN" ] || [ ! -f "$MARCA" ] || [ -n "$(find "$RAIZ/motor/src/main" "$RAIZ/datos/src" "$RAIZ/cli/src" -newer "$MARCA" \( -name '*.kt' -o -name '*.kts' \) -print -quit)" ]; then
+  echo "Compilando ARVIKO (solo la primera vez o tras cambios)…" >&2
+  "$HOME/.local/opt/gradle-9.9.3/bin/gradle" -p "$RAIZ" -q --offline :cli:installDist >&2
+  touch "$MARCA"
+fi
+exec "$BIN" "$@"

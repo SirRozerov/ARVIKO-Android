@@ -1,0 +1,40 @@
+{
+  "name": "Mercadito Colón Plus",
+  "type": "public_supergroup",
+  "id": 7709876543,
+  "messages": [
+    {
+      "id": 501,
+      "type": "message",
+      "date": "2026-11-21T10:10:00",
+      "date_unixtime": "1795085400",
+      "from": "Vendedor Cuatro",
+      "from_id": "user444444",
+      "text": "Pollo entero 5 lb a 2500 cup disponible",
+      "text_entities": [
+        {
+          "type": "plain",
+          "text": "Pollo entero 5 lb a 2500 cup disponible"
+        }
+      ]
+    },
+    {
+      "id": 502,
+      "type": "message",
+      "date": "2026-11-22T09:00:00",
+      "date_unixtime": "1795167600",
+      "from": "Vendedor Cuatro",
+      "from_id": "user444444",
+      "text": "Arroz 5 kg — 3000 cup, buen precio"
+    },
+    {
+      "id": 503,
+      "type": "message",
+      "date": "2026-11-22T15:30:00",
+      "date_unixtime": "1795191000",
+      "from": "Vendedor Cinco",
+      "from_id": "user555555",
+      "text": "No hay detergente hoy, se acabo"
+    }
+  ]
+}

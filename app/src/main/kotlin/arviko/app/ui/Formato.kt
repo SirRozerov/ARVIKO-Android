@@ -1,0 +1,139 @@
+package arviko.app.ui
+
+import arviko.datos.FilaOferta
+import java.time.LocalDate
+import java.util.Locale
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
+private val ES = Locale.forLanguageTag("es-ES")
+
+fun precioTexto(f: FilaOferta): String {
+    val p = f.precioCentimos ?: return "Precio no indicado"
+    val moneda = when {
+        f.moneda == null -> "(moneda ?)"
+        f.monedaSupuesta -> "${f.moneda} (supuesto)"
+        else -> f.moneda
+    }
+    return String.format(ES, "%,.2f", p / 100.0) + " " + moneda
+}
+
+fun cantidadTexto(f: FilaOferta): String? = f.cantidadOriginal?.let {
+    "${String.format(ES, "%.3f", it).trimEnd('0').trimEnd(',', '.')} ${f.unidadOriginal}"
+}
+
+/** Cómo mostrar el precio por peso. En Cuba se piensa en libras: «Como el anuncio» usa libras salvo que el anuncio diga kg. */
+enum class ModoPeso(val titulo: String) { AUTO("Como el anuncio"), LIBRAS("Libras"), KILOS("Kilos") }
+
+/** Preferencia de peso (la fija la app desde Ajustes). Por dentro todo se compara en kg. */
+object Peso {
+    var modo by androidx.compose.runtime.mutableStateOf(ModoPeso.AUTO)
+    const val KG_POR_LB = 0.45359237
+    private val LIBRAS = setOf("lb", "lbs", "libra", "libras")
+
+    /** Para una oferta concreta: con AUTO, libras si el anuncio está en libras. */
+    fun enLibras(f: FilaOferta): Boolean = when (modo) {
+        ModoPeso.LIBRAS -> true
+        ModoPeso.KILOS -> false
+        ModoPeso.AUTO -> f.unidadOriginal?.lowercase() in LIBRAS
+    }
+
+    /** Para listas que mezclan anuncios (Comparar, Tendencias): libras salvo que se elija kilos. */
+    val librasEnListas: Boolean get() = modo != ModoPeso.KILOS
+
+    /** Precio por kg pasado a la unidad que toca, con su abreviatura. */
+    fun convertir(porKg: Double, libras: Boolean): Pair<Double, String> = if (libras) porKg * KG_POR_LB to "lb" else porKg to "kg"
+}
+
+/** Precio por unidad para mostrar: por libra o por kg según el ajuste (litros y unidades no cambian). */
+fun unitario(f: FilaOferta, libras: Boolean = Peso.enLibras(f)): Pair<Double, String>? {
+    val v = f.precioUnitario ?: return null
+    return if (f.unidadBase == "kg") Peso.convertir(v, libras) else v to (f.unidadBase ?: "")
+}
+
+fun unitarioTexto(f: FilaOferta): String? = unitario(f)?.let { (v, u) -> "${String.format(ES, "%,.2f", v)} por $u" }
+
+fun fechaTexto(f: FilaOferta): String = f.fechaDia?.let { LocalDate.ofEpochDay(it).toString() } ?: "sin fecha"
+
+/** Importe sin «,00» cuando no hay céntimos: «1.250» o «12,50». */
+fun importeTexto(f: FilaOferta): String? = f.precioCentimos?.let { c ->
+    if (c % 100 == 0L) String.format(ES, "%,d", c / 100) else String.format(ES, "%,.2f", c / 100.0)
+}
+
+fun monedaTexto(f: FilaOferta): String = when {
+    f.moneda == null -> "moneda ?"
+    f.monedaSupuesta -> "${f.moneda} (supuesto)"
+    else -> f.moneda!!
+}
+
+fun unitarioCorto(f: FilaOferta, libras: Boolean = Peso.enLibras(f)): String? =
+    unitario(f, libras)?.let { (v, u) -> "${String.format(ES, "%,.2f", v)} ${f.moneda ?: ""}/$u" }
+
+fun porcentajeTexto(p: Double): String = String.format(ES, "+%.0f %%", p)
+
+/** De dónde sale la tasa para mostrar «≈ X CUP» junto a precios en USD o EUR. */
+enum class ModoConversion(val titulo: String) { HOY("Tasa de hoy"), MIA("Mi tasa"), NO("No convertir") }
+
+/** Conversión orientativa a CUP. La fija la app (Ajustes y la Tasa de hoy de tus grupos). */
+object Conversion {
+    var modo by androidx.compose.runtime.mutableStateOf(ModoConversion.HOY)
+    /** Tasa escrita por el usuario (CUP por 1 USD). */
+    var tasaMia by androidx.compose.runtime.mutableStateOf<Double?>(null)
+    /** Lo que piden por 1 USD/EUR hoy en tus grupos (mediana), por divisa. */
+    var tasasHoy by androidx.compose.runtime.mutableStateOf<Map<String, Double>>(emptyMap())
+
+    fun tasa(moneda: String): Double? = when (modo) {
+        ModoConversion.NO -> null
+        ModoConversion.MIA -> if (moneda == "USD") tasaMia else null
+        ModoConversion.HOY -> tasasHoy[moneda]
+    }
+}
+
+/** «≈ 98.000 CUP (a 980)» para precios en USD o EUR; null si no hay tasa o no hace falta. */
+fun equivalenteCup(f: FilaOferta): String? {
+    val m = f.moneda ?: return null
+    if (m != "USD" && m != "EUR" || f.categoria == "divisas") return null
+    val p = f.precioCentimos ?: return null
+    val t = Conversion.tasa(m) ?: return null
+    return "≈ " + String.format(ES, "%,.0f", p / 100.0 * t) + " CUP (a " + String.format(ES, "%,.0f", t) + " por $m)"
+}
+
+/** Nombre del grupo sin emojis ni adornos: «💥 Ofertas de Colón 🍕🧀💥» → «Ofertas de Colón». */
+fun grupoCorto(nombre: String): String {
+    val limpio = nombre.filter { ch -> Character.isLetterOrDigit(ch) || ch.isWhitespace() || ch in ".,-'&()" }
+        .replace(Regex("\\s+"), " ").trim()
+    return limpio.ifEmpty { nombre }.let { if (it.length > 32) it.take(31) + "…" else it }
+}
+
+/** «hace 5 min», «hace 2 h», «ayer 18:40», «lun 1 dic»: fecha fácil de leer. */
+fun fechaRelativa(f: FilaOferta, ahora: java.time.LocalDateTime = java.time.LocalDateTime.now()): String {
+    val zona = java.time.ZoneId.systemDefault()
+    val momento = f.fechaHoraUtc?.let { java.time.Instant.ofEpochSecond(it).atZone(zona).toLocalDateTime() }
+    val dia = momento?.toLocalDate() ?: f.fechaDia?.let(LocalDate::ofEpochDay) ?: return "sin fecha"
+    val hoy = ahora.toLocalDate()
+    val hora = momento?.let { String.format(ES, "%02d:%02d", it.hour, it.minute) }
+    return when {
+        momento != null && dia == hoy -> {
+            val min = java.time.Duration.between(momento, ahora).toMinutes()
+            when { min < 1 -> "ahora"; min < 60 -> "hace $min min"; else -> "hace ${min / 60} h" }
+        }
+        dia == hoy -> "hoy"
+        dia == hoy.minusDays(1) -> "ayer" + (hora?.let { " $it" } ?: "")
+        else -> diaCorto(dia)
+    }
+}
+
+private val FORMATO_DIA = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", ES)
+private val FORMATO_DIA_LARGO = java.time.format.DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES)
+
+fun diaCorto(d: LocalDate): String = FORMATO_DIA.format(d).replace(".", "")
+
+/** Separador de la lista por fecha: «Hoy», «Ayer», «Lunes 1 de diciembre». */
+fun etiquetaDia(dia: Long?, hoy: LocalDate = LocalDate.now()): String {
+    val d = dia?.let(LocalDate::ofEpochDay) ?: return "Sin fecha"
+    return when (d) {
+        hoy -> "Hoy"
+        hoy.minusDays(1) -> "Ayer"
+        else -> FORMATO_DIA_LARGO.format(d).replaceFirstChar { it.uppercase() }
+    }
+}

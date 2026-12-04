@@ -1,0 +1,192 @@
+package arviko.app.telegram
+
+import android.content.Context
+import android.os.Build
+import arviko.app.BuildConfig
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.security.SecureRandom
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Error de Telegram con su código (p. ej. 429 = demasiadas peticiones). */
+class ErrorTelegram(val codigo: Int, mensaje: String) : Exception(mensaje)
+
+/**
+ * Cliente mínimo de TDLib para el prototipo privado: solo inicia sesión y LEE grupos.
+ * Nunca envía mensajes ni marca nada como leído. Sin base de mensajes de TDLib en el teléfono
+ * (useMessageDatabase = false): lo único que se guarda es lo que ARVIKO extrae.
+ */
+class ClienteTelegram(private val contexto: Context) {
+    private val _estado = MutableStateFlow<TdApi.AuthorizationState?>(null)
+    val estado: StateFlow<TdApi.AuthorizationState?> = _estado
+
+    /** Telegram pidió esperar (FLOOD_WAIT) en esta sesión: las lecturas van más despacio. */
+    @Volatile var frenado = false
+
+    /** true cuando faltan las claves de Telegram de la persona: la pantalla muestra el asistente. */
+    private val _faltanClaves = MutableStateFlow(false)
+    val faltanClaves: StateFlow<Boolean> = _faltanClaves
+
+    private val cliente: Client = run {
+        Client.execute(TdApi.SetLogVerbosityLevel(0))
+        Client.create({ actualizacion -> alActualizar(actualizacion) }, null, null)
+    }
+
+    private fun alActualizar(o: TdApi.Object) {
+        if (o is TdApi.UpdateAuthorizationState) {
+            _estado.value = o.authorizationState
+            if (o.authorizationState is TdApi.AuthorizationStateWaitTdlibParameters) enviarParametros()
+        }
+    }
+
+    /** Tras pegar las claves en el asistente: se arranca la conexión con ellas. */
+    fun clavesListas() {
+        if (_estado.value is TdApi.AuthorizationStateWaitTdlibParameters) enviarParametros()
+    }
+
+    /**
+     * Clave aleatoria que cifra la base de sesión de TDLib. Se guarda cifrada con el Keystore de
+     * Android («clave_c»); la de versiones anteriores, en claro («clave»), se pasa a cifrada.
+     */
+    private fun claveBase(): ByteArray {
+        val prefs = contexto.getSharedPreferences("telegram", Context.MODE_PRIVATE)
+        prefs.getString("clave_c", null)?.let { c -> runCatching { Claves.descifrarBytes(c) }.getOrNull()?.let { return it } }
+        val k = prefs.getString("clave", null)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
+            ?: ByteArray(32).also { SecureRandom().nextBytes(it) }
+        prefs.edit().putString("clave_c", Claves.cifrarBytes(k)).remove("clave").apply()
+        return k
+    }
+
+    private fun enviarParametros() {
+        val claves = Claves.leer(contexto)
+        _faltanClaves.value = claves == null
+        if (claves == null) return
+        val dir = contexto.filesDir.resolve("tdlib").absolutePath
+        val p = TdApi.SetTdlibParameters().apply {
+            useTestDc = false
+            databaseDirectory = dir
+            filesDirectory = "$dir/archivos"
+            databaseEncryptionKey = claveBase()
+            useFileDatabase = false
+            useChatInfoDatabase = true
+            useMessageDatabase = false
+            useSecretChats = false
+            apiId = claves.apiId
+            apiHash = claves.apiHash
+            systemLanguageCode = "es"
+            deviceModel = Build.MODEL ?: "Android"
+            systemVersion = Build.VERSION.RELEASE ?: ""
+            applicationVersion = "ARVIKO ${BuildConfig.VERSION_NAME}"
+        }
+        cliente.send(p) { }
+    }
+
+    /** Envía una petición y espera la respuesta. Respeta las esperas que pide Telegram (FLOOD_WAIT). */
+    suspend fun <T : TdApi.Object> enviar(f: TdApi.Function<T>, intentos: Int = 3): T {
+        repeat(intentos) {
+            try { return enviarUnaVez(f) } catch (e: ErrorTelegram) {
+                if (e.codigo != 429) throw e
+                // Telegram pidió esperar: a partir de ahora, pausas más largas entre páginas (freno automático).
+                frenado = true
+                val segundos = Regex("retry after (\\d+)").find(e.message.orEmpty())?.groupValues?.get(1)?.toLongOrNull() ?: 5
+                delay((segundos + 1) * 1000)
+            }
+        }
+        return enviarUnaVez(f)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : TdApi.Object> enviarUnaVez(f: TdApi.Function<T>): T = suspendCancellableCoroutine { cont ->
+        cliente.send(f) { r ->
+            if (r is TdApi.Error) cont.resumeWithException(ErrorTelegram(r.code, r.message)) else cont.resume(r as T)
+        }
+    }
+
+    suspend fun enviarTelefono(numero: String) = enviar(TdApi.SetAuthenticationPhoneNumber(numero, null))
+    suspend fun enviarCodigo(codigo: String) = enviar(TdApi.CheckAuthenticationCode(codigo))
+    suspend fun enviarContrasena(clave: String) = enviar(TdApi.CheckAuthenticationPassword(clave))
+    suspend fun cerrarSesion() = enviar(TdApi.LogOut())
+
+    /** Cierra este cliente (para empezar otro con claves nuevas). */
+    fun cerrar() { cliente.send(TdApi.Close()) { } }
+
+    /** Grupo legible: id de chat de TDLib, nombre y tipo en el formato de las exportaciones. */
+    data class GrupoTg(val chatId: Long, val nombre: String, val tipo: String, val archivado: Boolean = false)
+
+    /** Grupos y supergrupos del usuario (no canales, no chats privados). */
+    suspend fun grupos(): List<GrupoTg> {
+        // Chats principales y archivados (muchos guardan ahí los grupos de compraventa).
+        val listas = listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())
+        val archivados = HashSet<Long>()
+        val ids = LinkedHashSet<Long>()
+        for (l in listas) {
+            runCatching { enviar(TdApi.LoadChats(l, 500)) }
+            val r = runCatching { enviar(TdApi.GetChats(l, 500)).chatIds }.getOrDefault(LongArray(0))
+            if (l is TdApi.ChatListArchive) archivados += r.toList()
+            ids += r.toList()
+        }
+        return ids.toList().mapNotNull { id ->
+            val chat = runCatching { enviar(TdApi.GetChat(id)) }.getOrNull() ?: return@mapNotNull null
+            when (val t = chat.type) {
+                is TdApi.ChatTypeBasicGroup -> GrupoTg(id, chat.title, "private_group", id in archivados)
+                is TdApi.ChatTypeSupergroup -> if (t.isChannel) null else {
+                    val sg = runCatching { enviar(TdApi.GetSupergroup(t.supergroupId)) }.getOrNull()
+                    val publico = sg?.usernames?.activeUsernames?.isNotEmpty() == true
+                    GrupoTg(id, chat.title, if (publico) "public_supergroup" else "private_supergroup", id in archivados)
+                }
+                else -> null
+            }
+        }.sortedWith(compareByDescending<GrupoTg> { PALABRAS_COMPRAVENTA.containsMatchIn(it.nombre.lowercase()) }.thenBy { it.nombre.lowercase() })
+    }
+
+    /**
+     * Mensajes de un grupo desde [desdeUnix] (segundos UTC), del más nuevo al más viejo, en páginas de
+     * 100 (el máximo de Telegram) con una pausa corta entre páginas. Cada [tamLote] mensajes se entregan
+     * a [alLote] para guardarlos ya: así las ofertas más recientes aparecen mientras sigue leyendo.
+     */
+    suspend fun mensajes(chatId: Long, desdeUnix: Long, pausaMs: Long = 150, tamLote: Int = 2000, desdeId: Long = 0L,
+                         alPagina: (fechaMasVieja: Int) -> Unit = {},
+                         alLote: suspend (List<TdApi.Message>) -> Unit) {
+        val pendiente = mutableListOf<TdApi.Message>()
+        var lotes = 0
+        var desde = desdeId
+        while (true) {
+            val pagina = enviar(TdApi.GetChatHistory(chatId, desde, 0, 100, false)).messages
+            if (pagina.isEmpty()) break
+            pendiente += pagina.filter { it.date >= desdeUnix }
+            alPagina(pagina.last().date)
+            // El primer lote es pequeño para ver ofertas enseguida; los siguientes, grandes (guardar cuesta).
+            if (pendiente.size >= (if (lotes == 0) 300 else tamLote)) { alLote(pendiente.toList()); pendiente.clear(); lotes++ }
+            if (pagina.last().date < desdeUnix) break
+            desde = pagina.last().id
+            delay(if (frenado) pausaMs + 1000 else pausaMs)
+        }
+        if (pendiente.isNotEmpty()) alLote(pendiente)
+    }
+
+    companion object {
+        /** Grupos que parecen de compraventa: se muestran primero. */
+        fun esCompraventa(nombre: String) = PALABRAS_COMPRAVENTA.containsMatchIn(nombre.lowercase())
+        private val PALABRAS_COMPRAVENTA = Regex("venta|vende|compra|revolico|oferta|shopping|tienda|mercado|negocio|servy|buty|domicilio")
+
+        /** Texto del mensaje (o pie de foto/vídeo); vacío si no tiene. */
+        fun texto(m: TdApi.Message): String = when (val c = m.content) {
+            is TdApi.MessageText -> c.text.text
+            is TdApi.MessagePhoto -> c.caption.text
+            is TdApi.MessageVideo -> c.caption.text
+            is TdApi.MessageDocument -> c.caption.text
+            else -> ""
+        }
+
+        /** Id de chat en el formato de las exportaciones: «-1001348461519» → 1348461519. */
+        fun idExportacion(chatId: Long): Long = if (chatId < -1_000_000_000_000L) -chatId - 1_000_000_000_000L else -chatId
+
+        /** Id del mensaje en el servidor (el de las exportaciones y los enlaces t.me). */
+        fun idServidor(m: TdApi.Message): Long = m.id shr 20
+    }
+}

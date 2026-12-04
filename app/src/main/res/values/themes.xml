@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fondo casi negro del logo mientras arranca la app (Compose dibuja el resto). -->
+    <style name="Theme.Arviko" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/arviko_fondo</item>
+        <item name="android:colorAccent">@color/arviko_cian</item>
+    </style>
+</resources>

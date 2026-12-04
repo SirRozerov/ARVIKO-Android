@@ -1,0 +1,80 @@
+package arviko.app
+
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import arviko.app.ui.PantallaPrincipal
+import arviko.app.ui.TemaArviko
+import arviko.app.ui.esOscuro
+
+class MainActivity : androidx.fragment.app.FragmentActivity() {
+    private val app get() = application as ArvikoApp
+
+    override fun onStart() { super.onStart(); app.bloqueo.alVolver(); protegerPantalla() }
+    override fun onStop() { super.onStop(); app.bloqueo.alSalir() }
+
+    /** Con PIN: la app no sale en capturas ni en la vista de apps recientes. */
+    fun protegerPantalla() {
+        if (app.bloqueo.activo) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** Pide la huella (si está activada y el teléfono la tiene). */
+    fun pedirHuella() {
+        val p = androidx.biometric.BiometricPrompt(this, androidx.core.content.ContextCompat.getMainExecutor(this),
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(r: androidx.biometric.BiometricPrompt.AuthenticationResult) { app.bloqueo.desbloquearConHuella() }
+            })
+        p.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder().setTitle("Desbloquear ARVIKO")
+            .setNegativeButtonText("Usar el PIN")
+            .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK).build())
+    }
+
+    /** Al tocar una notificación de alerta: abre Buscar con esa búsqueda. */
+    private fun abrirConsulta(i: android.content.Intent?) {
+        i?.getStringExtra(Notificaciones.EXTRA_CONSULTA)?.let { (application as ArvikoApp).tareas.consultaPendiente = it }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        abrirConsulta(intent)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        val app = application as ArvikoApp
+        // Con Telegram conectado, al abrir se leen solos los mensajes nuevos (si pasaron 15 minutos).
+        if (savedInstanceState == null) arviko.app.telegram.Telegram.alAbrir(app)
+        abrirConsulta(intent)
+        setContent {
+            var modo by remember { mutableStateOf(app.ajustes.tema) }
+            val oscuro = modo.esOscuro()
+            // Iconos de la barra de estado legibles en ambos temas.
+            LaunchedEffect(oscuro) {
+                val estilo = if (oscuro) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(estilo, estilo)
+            }
+            var letra by remember { mutableStateOf(app.ajustes.tamanoLetra) }
+            TemaArviko(oscuro) {
+                // Tamaño de letra de la app, encima del que tenga el sistema.
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale * letra),
+                ) {
+                    if (app.bloqueo.bloqueada) arviko.app.ui.PantallaBloqueo(app.bloqueo,
+                        alPedirHuella = if (app.bloqueo.conHuella) ({ pedirHuella() }) else null)
+                    else PantallaPrincipal(app, modo, alCambiarTema = { modo = it; app.ajustes.tema = it },
+                        letra = letra, alCambiarLetra = { letra = it; app.ajustes.tamanoLetra = it })
+                }
+            }
+        }
+    }
+}

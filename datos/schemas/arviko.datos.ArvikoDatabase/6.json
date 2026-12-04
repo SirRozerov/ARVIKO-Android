@@ -1,0 +1,1046 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 6,
+    "identityHash": "f3227c754ff9a532f05c7f72d316f0bd",
+    "entities": [
+      {
+        "tableName": "grupo",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `chat_id_origen` INTEGER, `nombre` TEXT NOT NULL, `tipo_origen` TEXT NOT NULL, `seleccionado` INTEGER NOT NULL, `excluido_motivo` TEXT, `moneda_por_defecto` TEXT, `ciudad` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chatIdOrigen",
+            "columnName": "chat_id_origen",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nombre",
+            "columnName": "nombre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tipoOrigen",
+            "columnName": "tipo_origen",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seleccionado",
+            "columnName": "seleccionado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "excluidoMotivo",
+            "columnName": "excluido_motivo",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "monedaPorDefecto",
+            "columnName": "moneda_por_defecto",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ciudad",
+            "columnName": "ciudad",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_grupo_chat_id_origen",
+            "unique": true,
+            "columnNames": [
+              "chat_id_origen"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_grupo_chat_id_origen` ON `${TABLE_NAME}` (`chat_id_origen`)"
+          }
+        ]
+      },
+      {
+        "tableName": "importacion",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `grupo_id` INTEGER NOT NULL, `huella_archivo` TEXT NOT NULL, `nombre_archivo` TEXT NOT NULL, `importada_en` INTEGER NOT NULL, `rango_desde` INTEGER, `rango_hasta` INTEGER, `mensajes_leidos` INTEGER NOT NULL, `nuevos` INTEGER NOT NULL, `actualizados` INTEGER NOT NULL, `sin_cambios` INTEGER NOT NULL, `ignorados` INTEGER NOT NULL, `borrados` INTEGER NOT NULL, `version_motor` INTEGER NOT NULL, FOREIGN KEY(`grupo_id`) REFERENCES `grupo`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grupoId",
+            "columnName": "grupo_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "huellaArchivo",
+            "columnName": "huella_archivo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nombreArchivo",
+            "columnName": "nombre_archivo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importadaEn",
+            "columnName": "importada_en",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rangoDesde",
+            "columnName": "rango_desde",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rangoHasta",
+            "columnName": "rango_hasta",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mensajesLeidos",
+            "columnName": "mensajes_leidos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nuevos",
+            "columnName": "nuevos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "actualizados",
+            "columnName": "actualizados",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sinCambios",
+            "columnName": "sin_cambios",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ignorados",
+            "columnName": "ignorados",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "borrados",
+            "columnName": "borrados",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "versionMotor",
+            "columnName": "version_motor",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_importacion_huella_archivo",
+            "unique": true,
+            "columnNames": [
+              "huella_archivo"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_importacion_huella_archivo` ON `${TABLE_NAME}` (`huella_archivo`)"
+          },
+          {
+            "name": "index_importacion_grupo_id",
+            "unique": false,
+            "columnNames": [
+              "grupo_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_importacion_grupo_id` ON `${TABLE_NAME}` (`grupo_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "grupo",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "grupo_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "mensaje",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `grupo_id` INTEGER NOT NULL, `mensaje_id_origen` INTEGER NOT NULL, `fecha_hora_utc` INTEGER, `fecha_dia` INTEGER, `texto_normalizado` TEXT NOT NULL, `huella_texto` TEXT NOT NULL, `editado` INTEGER NOT NULL, `texto_purgado` INTEGER NOT NULL, `version_extraccion` INTEGER NOT NULL, `detalles` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`grupo_id`) REFERENCES `grupo`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grupoId",
+            "columnName": "grupo_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mensajeIdOrigen",
+            "columnName": "mensaje_id_origen",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fechaHoraUtc",
+            "columnName": "fecha_hora_utc",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fechaDia",
+            "columnName": "fecha_dia",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "textoNormalizado",
+            "columnName": "texto_normalizado",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "huellaTexto",
+            "columnName": "huella_texto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "editado",
+            "columnName": "editado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "textoPurgado",
+            "columnName": "texto_purgado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "versionExtraccion",
+            "columnName": "version_extraccion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "detalles",
+            "columnName": "detalles",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_mensaje_grupo_id_mensaje_id_origen",
+            "unique": true,
+            "columnNames": [
+              "grupo_id",
+              "mensaje_id_origen"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_mensaje_grupo_id_mensaje_id_origen` ON `${TABLE_NAME}` (`grupo_id`, `mensaje_id_origen`)"
+          },
+          {
+            "name": "index_mensaje_grupo_id_fecha_hora_utc",
+            "unique": false,
+            "columnNames": [
+              "grupo_id",
+              "fecha_hora_utc"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_mensaje_grupo_id_fecha_hora_utc` ON `${TABLE_NAME}` (`grupo_id`, `fecha_hora_utc`)"
+          },
+          {
+            "name": "index_mensaje_fecha_dia",
+            "unique": false,
+            "columnNames": [
+              "fecha_dia"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_mensaje_fecha_dia` ON `${TABLE_NAME}` (`fecha_dia`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "grupo",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "grupo_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "mensaje_fts",
+        "createSql": "CREATE VIRTUAL TABLE IF NOT EXISTS `${TABLE_NAME}` USING FTS4(`texto_normalizado` TEXT NOT NULL, content=`mensaje`)",
+        "fields": [
+          {
+            "fieldPath": "textoNormalizado",
+            "columnName": "texto_normalizado",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": []
+        },
+        "ftsVersion": "FTS4",
+        "ftsOptions": {
+          "tokenizer": "simple",
+          "tokenizerArgs": [],
+          "contentTable": "mensaje",
+          "languageIdColumnName": "",
+          "matchInfo": "FTS4",
+          "notIndexedColumns": [],
+          "prefixSizes": [],
+          "preferredOrder": "ASC"
+        },
+        "contentSyncTriggers": [
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_mensaje_fts_BEFORE_UPDATE BEFORE UPDATE ON `mensaje` BEGIN DELETE FROM `mensaje_fts` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_mensaje_fts_BEFORE_DELETE BEFORE DELETE ON `mensaje` BEGIN DELETE FROM `mensaje_fts` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_mensaje_fts_AFTER_UPDATE AFTER UPDATE ON `mensaje` BEGIN INSERT INTO `mensaje_fts`(`docid`, `texto_normalizado`) VALUES (NEW.`rowid`, NEW.`texto_normalizado`); END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_mensaje_fts_AFTER_INSERT AFTER INSERT ON `mensaje` BEGIN INSERT INTO `mensaje_fts`(`docid`, `texto_normalizado`) VALUES (NEW.`rowid`, NEW.`texto_normalizado`); END"
+        ]
+      },
+      {
+        "tableName": "producto",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `canonico` TEXT NOT NULL, `base` TEXT NOT NULL, `variante` TEXT, `categoria` TEXT NOT NULL, `es_combo` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonico",
+            "columnName": "canonico",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "base",
+            "columnName": "base",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "variante",
+            "columnName": "variante",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "categoria",
+            "columnName": "categoria",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "esCombo",
+            "columnName": "es_combo",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_producto_canonico",
+            "unique": true,
+            "columnNames": [
+              "canonico"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_producto_canonico` ON `${TABLE_NAME}` (`canonico`)"
+          },
+          {
+            "name": "index_producto_base",
+            "unique": false,
+            "columnNames": [
+              "base"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_producto_base` ON `${TABLE_NAME}` (`base`)"
+          }
+        ]
+      },
+      {
+        "tableName": "oferta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mensaje_id` INTEGER NOT NULL, `indice` INTEGER NOT NULL, `producto_id` INTEGER NOT NULL, `reconocido` INTEGER NOT NULL, `precio_centimos` INTEGER, `moneda` TEXT, `confianza_precio` TEXT, `cantidad_base` REAL, `unidad_base` TEXT, `cantidad_original` REAL, `unidad_original` TEXT, `precio_unitario` REAL, `disponibilidad` TEXT NOT NULL, `vigente_hasta` INTEGER, `fecha_ambigua` INTEGER NOT NULL, `avisos` TEXT NOT NULL, `es_medicamento` INTEGER NOT NULL, `medicamento_controlado` INTEGER NOT NULL, `tipo` TEXT NOT NULL, `moneda_supuesta` INTEGER NOT NULL, `precio_dudoso` INTEGER NOT NULL, `cluster_id` INTEGER, `detalles` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`mensaje_id`) REFERENCES `mensaje`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`producto_id`) REFERENCES `producto`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mensajeId",
+            "columnName": "mensaje_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "indice",
+            "columnName": "indice",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "productoId",
+            "columnName": "producto_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reconocido",
+            "columnName": "reconocido",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "precioCentimos",
+            "columnName": "precio_centimos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "moneda",
+            "columnName": "moneda",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confianzaPrecio",
+            "columnName": "confianza_precio",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cantidadBase",
+            "columnName": "cantidad_base",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "unidadBase",
+            "columnName": "unidad_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cantidadOriginal",
+            "columnName": "cantidad_original",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "unidadOriginal",
+            "columnName": "unidad_original",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "precioUnitario",
+            "columnName": "precio_unitario",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "disponibilidad",
+            "columnName": "disponibilidad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vigenteHasta",
+            "columnName": "vigente_hasta",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fechaAmbigua",
+            "columnName": "fecha_ambigua",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "avisos",
+            "columnName": "avisos",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "esMedicamento",
+            "columnName": "es_medicamento",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "medicamentoControlado",
+            "columnName": "medicamento_controlado",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tipo",
+            "columnName": "tipo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "monedaSupuesta",
+            "columnName": "moneda_supuesta",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "precioDudoso",
+            "columnName": "precio_dudoso",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clusterId",
+            "columnName": "cluster_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "detalles",
+            "columnName": "detalles",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_oferta_mensaje_id_indice",
+            "unique": true,
+            "columnNames": [
+              "mensaje_id",
+              "indice"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_oferta_mensaje_id_indice` ON `${TABLE_NAME}` (`mensaje_id`, `indice`)"
+          },
+          {
+            "name": "index_oferta_producto_id_moneda_unidad_base_precio_unitario",
+            "unique": false,
+            "columnNames": [
+              "producto_id",
+              "moneda",
+              "unidad_base",
+              "precio_unitario"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_oferta_producto_id_moneda_unidad_base_precio_unitario` ON `${TABLE_NAME}` (`producto_id`, `moneda`, `unidad_base`, `precio_unitario`)"
+          },
+          {
+            "name": "index_oferta_cluster_id",
+            "unique": false,
+            "columnNames": [
+              "cluster_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_oferta_cluster_id` ON `${TABLE_NAME}` (`cluster_id`)"
+          },
+          {
+            "name": "index_oferta_disponibilidad",
+            "unique": false,
+            "columnNames": [
+              "disponibilidad"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_oferta_disponibilidad` ON `${TABLE_NAME}` (`disponibilidad`)"
+          },
+          {
+            "name": "index_oferta_es_medicamento",
+            "unique": false,
+            "columnNames": [
+              "es_medicamento"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_oferta_es_medicamento` ON `${TABLE_NAME}` (`es_medicamento`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "mensaje",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "mensaje_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "producto",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "producto_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "posible_duplicado",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`oferta_a` INTEGER NOT NULL, `oferta_b` INTEGER NOT NULL, `motivo` TEXT NOT NULL, PRIMARY KEY(`oferta_a`, `oferta_b`), FOREIGN KEY(`oferta_a`) REFERENCES `oferta`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`oferta_b`) REFERENCES `oferta`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "ofertaA",
+            "columnName": "oferta_a",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ofertaB",
+            "columnName": "oferta_b",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "motivo",
+            "columnName": "motivo",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "oferta_a",
+            "oferta_b"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_posible_duplicado_oferta_b",
+            "unique": false,
+            "columnNames": [
+              "oferta_b"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_posible_duplicado_oferta_b` ON `${TABLE_NAME}` (`oferta_b`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "oferta",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "oferta_a"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "oferta",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "oferta_b"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "favorito",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `grupo_id` INTEGER NOT NULL, `mensaje_id_origen` INTEGER NOT NULL, `indice` INTEGER NOT NULL, `producto` TEXT NOT NULL, `precio_centimos` INTEGER, `moneda` TEXT, `guardado_en` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grupoId",
+            "columnName": "grupo_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mensajeIdOrigen",
+            "columnName": "mensaje_id_origen",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "indice",
+            "columnName": "indice",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "producto",
+            "columnName": "producto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "precioCentimos",
+            "columnName": "precio_centimos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "moneda",
+            "columnName": "moneda",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "guardadoEn",
+            "columnName": "guardado_en",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_favorito_grupo_id_mensaje_id_origen_indice",
+            "unique": true,
+            "columnNames": [
+              "grupo_id",
+              "mensaje_id_origen",
+              "indice"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_favorito_grupo_id_mensaje_id_origen_indice` ON `${TABLE_NAME}` (`grupo_id`, `mensaje_id_origen`, `indice`)"
+          }
+        ]
+      },
+      {
+        "tableName": "busqueda_guardada",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `texto` TEXT NOT NULL, `creada_en` INTEGER NOT NULL, `vista_en` INTEGER NOT NULL, `avisar` INTEGER NOT NULL DEFAULT 0, `avisada_hasta` INTEGER NOT NULL DEFAULT 0)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "texto",
+            "columnName": "texto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creadaEn",
+            "columnName": "creada_en",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vistaEn",
+            "columnName": "vista_en",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "avisar",
+            "columnName": "avisar",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "avisadaHasta",
+            "columnName": "avisada_hasta",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_busqueda_guardada_texto",
+            "unique": true,
+            "columnNames": [
+              "texto"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_busqueda_guardada_texto` ON `${TABLE_NAME}` (`texto`)"
+          }
+        ]
+      },
+      {
+        "tableName": "lista_compra",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `grupo_id` INTEGER NOT NULL, `mensaje_id_origen` INTEGER NOT NULL, `indice` INTEGER NOT NULL, `producto` TEXT NOT NULL, `precio_centimos` INTEGER, `moneda` TEXT, `grupo` TEXT NOT NULL, `unidades` INTEGER NOT NULL, `hecho` INTEGER NOT NULL, `creado_en` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grupoId",
+            "columnName": "grupo_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mensajeIdOrigen",
+            "columnName": "mensaje_id_origen",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "indice",
+            "columnName": "indice",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "producto",
+            "columnName": "producto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "precioCentimos",
+            "columnName": "precio_centimos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "moneda",
+            "columnName": "moneda",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "grupo",
+            "columnName": "grupo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unidades",
+            "columnName": "unidades",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hecho",
+            "columnName": "hecho",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creadoEn",
+            "columnName": "creado_en",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_lista_compra_grupo_id_mensaje_id_origen_indice",
+            "unique": true,
+            "columnNames": [
+              "grupo_id",
+              "mensaje_id_origen",
+              "indice"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_lista_compra_grupo_id_mensaje_id_origen_indice` ON `${TABLE_NAME}` (`grupo_id`, `mensaje_id_origen`, `indice`)"
+          }
+        ]
+      },
+      {
+        "tableName": "alerta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `producto` TEXT NOT NULL, `sentido` TEXT NOT NULL, `valor` REAL NOT NULL, `por_unidad` INTEGER NOT NULL, `tipo` TEXT NOT NULL, `revisada_hasta` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "producto",
+            "columnName": "producto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sentido",
+            "columnName": "sentido",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valor",
+            "columnName": "valor",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "porUnidad",
+            "columnName": "por_unidad",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tipo",
+            "columnName": "tipo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revisadaHasta",
+            "columnName": "revisada_hasta",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "oferta_oculta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`grupo_id` INTEGER NOT NULL, `mensaje_id_origen` INTEGER NOT NULL, `indice` INTEGER NOT NULL, `producto` TEXT NOT NULL, `precio_centimos` INTEGER, `motivo` TEXT NOT NULL, `creada_en` INTEGER NOT NULL, PRIMARY KEY(`grupo_id`, `mensaje_id_origen`, `indice`))",
+        "fields": [
+          {
+            "fieldPath": "grupoId",
+            "columnName": "grupo_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mensajeIdOrigen",
+            "columnName": "mensaje_id_origen",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "indice",
+            "columnName": "indice",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "producto",
+            "columnName": "producto",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "precioCentimos",
+            "columnName": "precio_centimos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "motivo",
+            "columnName": "motivo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creadaEn",
+            "columnName": "creada_en",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "grupo_id",
+            "mensaje_id_origen",
+            "indice"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f3227c754ff9a532f05c7f72d316f0bd')"
+    ]
+  }
+}

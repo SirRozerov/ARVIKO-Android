@@ -1,0 +1,83 @@
+# Compila TDLib (código oficial de Telegram) para Android arm64-v8a con OpenSSL 3.
+# Se lanza a mano (Actions → «Compilar TDLib» → Run workflow). No usa secretos ni claves de
+# Telegram: api_id/api_hash no hacen falta para compilar y nunca van aquí.
+# Usa los scripts oficiales de tdlib/td (example/android). fetch-sdk.sh descarga el Android SDK/NDK
+# de Google y acepta su licencia dentro de la máquina de GitHub.
+name: Compilar TDLib (Android arm64)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tdlib:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      # Commit oficial de tdlib/td fijado (master del 1 dic 2026, «Fix nullability docs»).
+      TDLIB_COMMIT: d18edaa2992e9caf2968d44b5fb8bec52ebd1e66
+      # OpenSSL 3 (rama LTS 3.5). Nunca 1.1.1: su licencia es incompatible con GPL-3.0.
+      OPENSSL_VERSION: openssl-3.5.10
+      NDK_VERSION: 23.2.8568313
+    steps:
+      - name: Descargar TDLib (commit oficial fijado)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tdlib/td
+          ref: ${{ env.TDLIB_COMMIT }}
+          path: td
+          persist-credentials: false
+
+      # El enlazado final de TDLib necesita más memoria de la que trae la máquina: se añade swap.
+      # La máquina trae ~14 GB libres: se borran herramientas preinstaladas que no se usan
+      # (.NET, Haskell, CodeQL y su Android SDK, porque el script descarga el suyo).
+      - name: Liberar disco
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/lib/android
+          df -h /
+
+      - name: Más memoria (swap de 8 GB)
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 8G /mnt/arviko-swap
+          sudo chmod 600 /mnt/arviko-swap
+          sudo mkswap /mnt/arviko-swap
+          sudo swapon /mnt/arviko-swap
+          free -h
+
+      - name: Herramientas de compilación
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gperf php-cli perl unzip zip wget
+
+      - name: Android SDK y NDK (script oficial)
+        working-directory: td/example/android
+        run: ./fetch-sdk.sh SDK "$NDK_VERSION"
+
+      - name: OpenSSL 3 para Android
+        working-directory: td/example/android
+        run: ./build-openssl.sh SDK "$NDK_VERSION" third-party/openssl "$OPENSSL_VERSION"
+
+      - name: TDLib para arm64-v8a (interfaz Java)
+        working-directory: td/example/android
+        run: ./build-tdlib.sh SDK "$NDK_VERSION" third-party/openssl c++_static Java 21 arm64-v8a
+
+      - name: Empaquetar con versión y suma de verificación
+        working-directory: td/example/android/tdlib
+        run: |
+          echo "tdlib $TDLIB_COMMIT · $OPENSSL_VERSION · NDK $NDK_VERSION · arm64-v8a · API 21" > VERSION.txt
+          mv tdlib.zip tdlib-android-arm64.zip
+          sha256sum tdlib-android-arm64.zip > tdlib-android-arm64.zip.sha256
+          cat VERSION.txt tdlib-android-arm64.zip.sha256
+
+      - name: Guardar el resultado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tdlib-android-arm64
+          path: |
+            td/example/android/tdlib/tdlib-android-arm64.zip
+            td/example/android/tdlib/tdlib-android-arm64.zip.sha256
+            td/example/android/tdlib/VERSION.txt
+          retention-days: 30

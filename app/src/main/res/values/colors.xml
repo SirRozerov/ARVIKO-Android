@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tomados del logo aprobado. -->
+    <color name="arviko_fondo">#01020B</color>
+    <color name="arviko_cian">#1BFBFD</color>
+</resources>

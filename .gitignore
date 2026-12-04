@@ -1,0 +1,27 @@
+.gradle/
+build/
+build-local/
+*.iml
+.idea/
+local.properties
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+build-gradle-test.log
+# Exportaciones reales de Telegram: NUNCA al repositorio
+result.json
+*.export.json
+exportaciones-reales/
+ChatExport_*/
+# Análisis de grupos reales y registros con rutas locales: nunca a Git
+docs/prueba-real/
+*.log
+**/test-results/
+
+# TDLib compilada (artefacto de GitHub Actions): no va al repositorio
+/tdlib/
+
+# Cachés de Python de los generadores de imágenes
+__pycache__/
+*.pyc

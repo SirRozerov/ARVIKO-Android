@@ -1,0 +1,10 @@
+{
+  "name": "Export roto",
+  "type": "public_supergroup",
+  "chats": [
+    {
+      "id": 1,
+      "title": "Esto no es un export de mensajes"
+    }
+  ]
+}

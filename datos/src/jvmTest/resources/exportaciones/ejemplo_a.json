@@ -1,0 +1,88 @@
+{
+  "name": "Ofertas de Colón",
+  "type": "public_supergroup",
+  "id": 7701234567,
+  "messages": [
+    {
+      "id": 101,
+      "type": "message",
+      "date": "2026-11-20T09:14:00",
+      "date_unixtime": "1795000440",
+      "from": "Vendedor Uno",
+      "from_id": "user111111",
+      "text": "Vendo pechuga de pollo 1 kg a 1750 cup, disponible. Interesados al privado.",
+      "text_entities": [
+        {
+          "type": "plain",
+          "text": "Vendo pechuga de pollo 1 kg a 1750 cup, disponible. Interesados al privado."
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "type": "message",
+      "date": "2026-11-20T11:02:00",
+      "date_unixtime": "1795006920",
+      "from": "Vendedor Dos",
+      "from_id": "user222222",
+      "text": [
+        {
+          "type": "bold",
+          "text": "ACEITE"
+        },
+        {
+          "type": "plain",
+          "text": " de soya 1 litro — 950 CUP. Hay existencia."
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "type": "service",
+      "date": "2026-11-20T11:30:00",
+      "date_unixtime": "1795008600",
+      "actor": "Vendedor Dos",
+      "actor_id": "user222222",
+      "action": "join_group_by_link",
+      "text": ""
+    },
+    {
+      "id": 104,
+      "type": "message",
+      "date": "2026-11-20T12:00:00",
+      "date_unixtime": "1795010400",
+      "from": "Vendedor Uno",
+      "from_id": "user111111",
+      "text": ""
+    },
+    {
+      "id": 105,
+      "type": "message",
+      "date": "2026-11-21T08:45:00",
+      "date_unixtime": "1795080300",
+      "from": "Vendedor Tres",
+      "from_id": "user333333",
+      "forwarded_from": "Canal Reenviado",
+      "text": "Arroz 1 lb 120 cup @VendedorTres",
+      "text_entities": [
+        {
+          "type": "plain",
+          "text": "Arroz 1 lb 120 cup "
+        },
+        {
+          "type": "mention",
+          "text": "@VendedorTres"
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "type": "message",
+      "date": "2026-11-21T10:10:00",
+      "date_unixtime": "1795085400",
+      "from": "Vendedor Uno",
+      "from_id": "user111111",
+      "text": "Pollo entero 5 lb a 2500 cup disponible"
+    }
+  ]
+}
