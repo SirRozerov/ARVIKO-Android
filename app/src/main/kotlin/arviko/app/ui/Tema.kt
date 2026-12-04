@@ -1,4 +1,6 @@
 package arviko.app.ui
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +22,14 @@ object Marca {
     val AzulClaro = Color(0xFF3D8BFF)
     val Cian = Color(0xFF1BFBFD)
     val Marino = Color(0xFF020F4F)
+}
+
+/** Modo fácil (Ajustes → Apariencia): letra y botones más grandes, para leer sin gafas. */
+object ModoFacil {
+    var activo by androidx.compose.runtime.mutableStateOf(false)
+    /** Cuánto crece todo (botones, márgenes) y cuánto más la letra. */
+    const val ESCALA = 1.12f
+    const val LETRA = 1.15f
 }
 
 enum class ModoTema(val titulo: String) { OSCURO("Oscuro"), CLARO("Claro"), SISTEMA("Sistema") }

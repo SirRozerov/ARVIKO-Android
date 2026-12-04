@@ -85,6 +85,10 @@ class EstadoBusqueda {
     var pendientes by mutableStateOf(0)
     /** Oferta abierta en la hoja de detalle. */
     var abierta by mutableStateOf<FilaOferta?>(null)
+    /** Sube con cada búsqueda terminada: las tarjetas nuevas aparecen escalonadas. */
+    var generacion by mutableStateOf(0)
+    /** Último texto buscado: escribir lo mismo no repite la búsqueda. */
+    var ultimoBuscado = ""
 }
 
 private val SUGERENCIAS = listOf("arroz", "pollo", "aceite", "huevos", "dólares", "leche en polvo")
@@ -159,8 +163,8 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
         estado.cargadoTras = app.tareas.terminadas
     }
 
-    fun buscar() = alcance.launch {
-        foco.clearFocus()
+    fun buscar(cerrarTeclado: Boolean = true) = alcance.launch {
+        if (cerrarTeclado) foco.clearFocus()
         estado.verGuardadas = false
         // Abrir una búsqueda guardada la marca como vista: sus «nuevas» vuelven a cero.
         busquedas.firstOrNull { it.busqueda.texto.equals(estado.texto.trim(), ignoreCase = true) }?.let {
@@ -168,6 +172,8 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
         }
         if (estado.texto.isBlank()) { estado.resultado = null; return@launch }
         estado.buscando = true
+        estado.ultimoBuscado = estado.texto.trim()
+        val inicio = System.currentTimeMillis()
         val c = InterpreteConsulta().interpretar(estado.texto)
         val fl = estado.filtros
         estado.resultado = app.repositorio.buscar(
@@ -182,8 +188,20 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
             ),
             limite = 100, grupoId = fl.grupoId, soloDomicilio = fl.soloDomicilio, ciudad = app.ciudad,
             excluirGrupoId = fl.excluirGrupoId, ocultarDudosos = fl.ocultarDudosos,
-        )
+        ).also {
+            // Un momento mínimo con ARVIKO buscando: los resultados no saltan de golpe.
+            val falta = 450 - (System.currentTimeMillis() - inicio)
+            if (falta > 0) kotlinx.coroutines.delay(falta)
+        }
+        estado.generacion++
         estado.buscando = false
+    }
+    // Mientras escribes: busca sola cuando paras ~0,5 s (sin cerrar el teclado).
+    LaunchedEffect(estado.texto) {
+        val t = estado.texto.trim()
+        if (t.length < 3 || t.equals(estado.ultimoBuscado, ignoreCase = true) || estado.verGuardadas) return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
+        buscar(cerrarTeclado = false)
     }
 
     // Al cambiar de ciudad se repite la búsqueda.
@@ -411,7 +429,10 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                 }
             }
             totalOfertas == 0 -> item(span = { GridItemSpan(maxLineSpan) }) { SinDatos(alImportar) }
-            estado.buscando && r == null -> items(3) { TarjetaCargando() }
+            estado.buscando && r == null -> {
+                item(span = { GridItemSpan(maxLineSpan) }) { BuscandoConArviko() }
+                items(3) { TarjetaCargando() }
+            }
             r == null -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
                     Text("Prueba con", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant)
@@ -419,6 +440,8 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                 }
             }
             else -> {
+                // Buscando otra cosa: las ofertas anteriores se quedan (atenuadas) y ARVIKO busca encima.
+                if (estado.buscando) item(span = { GridItemSpan(maxLineSpan) }) { BuscandoConArviko() }
                 r.mensajes.forEach { m -> item(span = { GridItemSpan(maxLineSpan) }) { Text(m, style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant) } }
                 if (r.filas.any { it.esMedicamento }) item(span = { GridItemSpan(maxLineSpan) }) {
                     val a = LocalAvisos.current
@@ -443,7 +466,9 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                 if (r.filas.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Vacio("No hay ofertas para «${estado.texto}»", "Prueba con otra palabra, otra ciudad o quita filtros.", Escena.BUSCAR)
                 }
-                val tarjeta: @Composable (FilaOferta, Modifier) -> Unit = { f, m ->
+                val posicion = r.filas.withIndex().associate { (i, f) -> f.ofertaId to i }
+                val tarjeta: @Composable (FilaOferta, Modifier) -> Unit = { f, m0 ->
+                    val m = m0.then(Modifier.aparecer(posicion[f.ofertaId] ?: 0, estado.generacion, atenuada = estado.buscando))
                     TarjetaOferta(f, veces = r.vecesPublicado[f.ofertaId] ?: 1, alComparar = { alComparar(f.producto) }, alContactar = {
                         RepositorioOfertas.enlaceTelegram(f)?.let { contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
                     }, alAbrir = { estado.abierta = f }, esFavorita = esFavorita(f), alFavorito = { alternarFavorito(f) }, modifier = m,
@@ -562,7 +587,7 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
         }
 
         val hayEtiquetas = detalles.isNotEmpty() || f.esMedicamento || f.precioDudoso || (f.tipo == "COMPRA" && f.categoria != "divisas") ||
-            f.disponibilidad == "NO_DISPONIBLE"
+            f.disponibilidad == "NO_DISPONIBLE" || posiblementeVendido(f)
         if (hayEtiquetas) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (f.medicamentoControlado) Etiqueta("Medicamento controlado", Iconos.Aviso, avisos.medicamentoFondo, avisos.medicamentoTexto)
@@ -570,6 +595,7 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
             if (f.precioDudoso) Etiqueta("Precio dudoso", Iconos.Aviso, avisos.dudosoFondo, avisos.dudosoTexto)
             if (f.tipo == "COMPRA" && f.categoria != "divisas") Etiqueta("Busca comprar", Iconos.Compra, colores.primaryContainer, colores.onPrimaryContainer)
             if (f.disponibilidad == "NO_DISPONIBLE") Etiqueta("Agotado", null, avisos.neutroFondo, avisos.neutroTexto)
+            else if (posiblementeVendido(f)) Etiqueta("Posiblemente vendido", null, avisos.neutroFondo, avisos.neutroTexto)
             detalles.forEach { EtiquetaDetalle(it) }
         }
 
@@ -623,6 +649,36 @@ fun DibujoVacio(modifier: Modifier = Modifier) {
             quadraticTo(c.x - r * 0.15f, c.y - r * 0.15f, c.x, c.y - r); close()
         }
         drawPath(estrella, acento, style = grosor)
+    }
+}
+
+/** ARVIKO con la lupa mientras busca. */
+@Composable
+private fun BuscandoConArviko() {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Mascota(Escena.BUSCAR, tamano = 44.dp)
+        Text("Buscando…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Las tarjetas de una búsqueda nueva aparecen una tras otra (40 ms de diferencia, como mucho 8),
+ * subiendo un poco. Sin animación si el sistema las reduce. [atenuada]: hay otra búsqueda en curso.
+ */
+@Composable
+private fun Modifier.aparecer(indice: Int, generacion: Int, atenuada: Boolean): Modifier {
+    val quieta = sinAnimaciones()
+    val progreso = remember(generacion) { androidx.compose.animation.core.Animatable(if (quieta) 1f else 0f) }
+    LaunchedEffect(generacion) {
+        if (quieta) return@LaunchedEffect
+        kotlinx.coroutines.delay(40L * indice.coerceAtMost(8))
+        progreso.animateTo(1f, androidx.compose.animation.core.tween(260))
+    }
+    val atenuar by androidx.compose.animation.core.animateFloatAsState(if (atenuada) 0.45f else 1f, label = "atenuar")
+    return this.graphicsLayer {
+        alpha = progreso.value * atenuar
+        translationY = (1f - progreso.value) * 14.dp.toPx()
     }
 }
 

@@ -162,6 +162,8 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
 
             Text("Publicado", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
             Text("${grupoCorto(f.grupo)} · ${fechaRelativa(f)} (${fechaTexto(f)})" + if (veces > 1) " · publicado $veces veces" else "", style = MaterialTheme.typography.bodyMedium)
+            if (posiblementeVendido(f)) Text("Posiblemente vendido: tiene más de 7 días y no se ha vuelto a publicar.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val avisos = buildList {
                 if (f.medicamentoControlado) add("Medicamento controlado: su venta sin receta puede ser ilegal.")
                 else if (f.esMedicamento) add("Medicamento: comprueba receta, origen y caducidad.")

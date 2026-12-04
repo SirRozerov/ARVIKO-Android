@@ -82,6 +82,9 @@ object Conversion {
     /** Lo que piden por 1 USD/EUR hoy en tus grupos (mediana), por divisa. */
     var tasasHoy by androidx.compose.runtime.mutableStateOf<Map<String, Double>>(emptyMap())
 
+    /** Tasa del USD para el total de la lista: SOLO la que escribiste en Ajustes (decisión del proyecto). */
+    fun tasaUsdLista(): Pair<Double, String>? = tasaMia?.let { it to "tu tasa" }
+
     fun tasa(moneda: String): Double? = when (modo) {
         ModoConversion.NO -> null
         ModoConversion.MIA -> if (moneda == "USD") tasaMia else null
@@ -96,6 +99,17 @@ fun equivalenteCup(f: FilaOferta): String? {
     val p = f.precioCentimos ?: return null
     val t = Conversion.tasa(m) ?: return null
     return "≈ " + String.format(ES, "%,.0f", p / 100.0 * t) + " CUP (a " + String.format(ES, "%,.0f", t) + " por $m)"
+}
+
+/**
+ * «Posiblemente vendido»: anuncio de venta de hace más de 7 días que no se ha vuelto a publicar
+ * (las republicaciones mueven su fecha a la copia más nueva). Solo una pista, no una certeza.
+ */
+fun posiblementeVendido(f: FilaOferta, hoy: LocalDate = LocalDate.now()): Boolean {
+    if (f.tipo == "COMPRA" || f.categoria == "divisas" || f.disponibilidad == "NO_DISPONIBLE") return false
+    val dia = f.fechaHoraUtc?.let { java.time.Instant.ofEpochSecond(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+        ?: f.fechaDia?.let(LocalDate::ofEpochDay) ?: return false
+    return dia.isBefore(hoy.minusDays(7))
 }
 
 /** Nombre del grupo sin emojis ni adornos: «💥 Ofertas de Colón 🍕🧀💥» → «Ofertas de Colón». */

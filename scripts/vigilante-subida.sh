@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Vigilante de subidas: cuando aparece el marcador ~/Descargas/ARVIKO/version-lista, sube ESA versión
-# de la app normal con scripts/subir-version.sh (una sola vez por versión) y lo anota en el registro.
+# en el repositorio PÚBLICO con scripts/subir-version.sh (una sola vez por versión) y lo anota en el registro.
 # Nunca sube el APK de «ARVIKO + Telegram» (lleva claves). No guarda credenciales: usa la sesión de `gh`.
 #
 # Marcador (2 líneas):   0.12.1
@@ -28,9 +28,9 @@ while true; do
       echo "$(date '+%F %T') subiendo $VERSION…" >> "$LOG"
       if "$RAIZ/scripts/subir-version.sh" "$VERSION" "${NOTAS:-ARVIKO $VERSION}" >> "$LOG" 2>&1; then
         echo "SUBIDA $VERSION" >> "$LOG"; rm -f "$MARCA"
-        # Si hay bot configurado, el APK también llega a tu Telegram (comprueba otra vez que no lleve claves).
+        # Aviso al teléfono por el bot SOLO con el enlace (el APK se descarga de GitHub).
         if [ -f "$HOME/.config/arviko/bot.token" ] && [ -f "$HOME/.config/arviko/bot.chat" ]; then
-          "$RAIZ/scripts/enviar-apk-telegram.sh" "$DIR/arviko-prueba-$VERSION.apk" "ARVIKO $VERSION" >> "$LOG" 2>&1 || true
+          "$RAIZ/scripts/avisar-bot.sh" "ARVIKO Shop beta $VERSION publicada: https://github.com/SirRozerov/ARVIKO-Android/releases/tag/v$VERSION-prueba" >> "$LOG" 2>&1 || true
         fi
       else
         echo "$(date '+%F %T') ERROR al subir $VERSION (ver arriba)" >> "$LOG"; mv "$MARCA" "$MARCA.fallida"

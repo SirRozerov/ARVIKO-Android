@@ -39,7 +39,8 @@ class ArvikoApp : Application() {
         private set
     fun elegirCiudad(c: String?) { ciudad = c; ajustes.ciudad = c }
     override fun onCreate() { super.onCreate(); ciudad = ajustes.ciudad; arviko.app.ui.Peso.modo = ajustes.modoPeso
-        arviko.app.ui.Conversion.modo = ajustes.modoConversion; arviko.app.ui.Conversion.tasaMia = ajustes.tasaMia }
+        arviko.app.ui.Conversion.modo = ajustes.modoConversion; arviko.app.ui.Conversion.tasaMia = ajustes.tasaMia
+        arviko.app.ui.ModoFacil.activo = ajustes.modoFacil }
     val servicio by lazy { ServicioImportacion(db) }
     val bloqueo by lazy { Bloqueo(this) }
     /** Sección abierta en Ajustes (se recuerda al volver). */
@@ -75,6 +76,10 @@ class Ajustes(private val prefs: android.content.SharedPreferences) {
     var tasaMia: Double?
         get() = prefs.getFloat("tasa_mia", -1f).takeIf { it > 0 }?.toDouble()
         set(v) { prefs.edit().putFloat("tasa_mia", (v ?: -1.0).toFloat()).apply() }
+    /** Modo fácil: todo más grande (letra y botones). Apagado de fábrica. */
+    var modoFacil: Boolean
+        get() = prefs.getBoolean("modo_facil", false)
+        set(v) { prefs.edit().putBoolean("modo_facil", v).apply() }
     var tamanoLetra: Float
         get() = prefs.getFloat("tamano_letra", 1f)
         set(v) { prefs.edit().putFloat("tamano_letra", v).apply() }

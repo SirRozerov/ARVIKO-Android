@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Revisa que un APK se pueda publicar en el repositorio PÚBLICO: que no lleve las claves de Telegram
+# (api_hash ni api_id), el token del bot, rutas de este equipo ni correos personales.
+# No muestra ningún secreto: solo dice qué falló. Sale con error si encuentra algo.
+#
+# Uso: ./scripts/revisar-apk-publico.sh ruta/al.apk
+set -euo pipefail
+RAIZ="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+APK="${1:?Indica el APK}"
+[ -f "$APK" ] || { echo "No existe $APK" >&2; exit 1; }
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+unzip -qq -o "$APK" -d "$TMP/apk"
+fallos=0
+# Cuenta coincidencias (no «grep -q»: con pipefail cortaría la lectura y fallaría en silencio).
+contiene() { [ -n "$1" ] && [ "$(grep -racF -- "$1" "$TMP/apk" 2>/dev/null | awk -F: '{s+=$NF} END{print s+0}')" != "0" ]; }
+PROPS="$RAIZ/local.properties"
+HASH="$(awk -F= '/^telegram.api_hash=/{print $2}' "$PROPS" 2>/dev/null | tr -d ' \r')"
+ID="$(awk -F= '/^telegram.api_id=/{print $2}' "$PROPS" 2>/dev/null | tr -d ' \r')"
+TOKEN="$(cat "$HOME/.config/arviko/bot.token" 2>/dev/null || true)"
+contiene "$HASH" && { echo "✗ lleva el api_hash de Telegram"; fallos=1; } || echo "✓ sin api_hash"
+# El api_id es un número: en el APK iría en BuildConfig como constante; se busca como texto y en el DEX.
+enDex() { python3 -I -c 'import sys,struct,glob
+n=int(sys.argv[1]); b=struct.pack("<i",n)
+print(sum(open(f,"rb").read().count(b) for f in glob.glob(sys.argv[2]+"/*.dex")))' "$1" "$TMP/apk"; }
+if [ -n "$ID" ] && { contiene "$ID" || [ "$(enDex "$ID")" != "0" ]; }; then echo "✗ aparece el número del api_id"; fallos=1; else echo "✓ sin api_id"; fi
+contiene "$TOKEN" && { echo "✗ lleva el token del bot"; fallos=1; } || echo "✓ sin token del bot"
+# (Las rutas /home/runner de TDLib vienen de su compilación en GitHub Actions: no son de este equipo.)
+for p in "/home/$USER" "rozerov@" "@gmail.com"; do
+  contiene "$p" && { echo "✗ contiene «$p»"; fallos=1; }
+done
+[ $fallos -eq 0 ] && echo "✓ sin rutas de este equipo ni correos personales"
+exit $fallos

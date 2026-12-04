@@ -67,7 +67,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 // Tamaño de letra de la app, encima del que tenga el sistema.
                 val d = androidx.compose.ui.platform.LocalDensity.current
                 androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale * letra),
+                    androidx.compose.ui.platform.LocalDensity provides (if (arviko.app.ui.ModoFacil.activo)
+                        androidx.compose.ui.unit.Density(d.density * arviko.app.ui.ModoFacil.ESCALA, d.fontScale * letra * arviko.app.ui.ModoFacil.LETRA)
+                    else androidx.compose.ui.unit.Density(d.density, d.fontScale * letra)),
                 ) {
                     if (app.bloqueo.bloqueada) arviko.app.ui.PantallaBloqueo(app.bloqueo,
                         alPedirHuella = if (app.bloqueo.conHuella) ({ pedirHuella() }) else null)

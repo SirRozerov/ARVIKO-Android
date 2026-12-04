@@ -85,11 +85,18 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
         androidx.compose.material3.OutlinedTextField(filtro, { filtro = it }, Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("Buscar un ajuste (PIN, kilos, copia…)") }, leadingIcon = { androidx.compose.material3.Icon(Iconos.Buscar, null) },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-        SeccionAjustes("Apariencia", null, "tema oscuro claro letra tamaño", filtro, abierta, { abierta = it }) {
+        SeccionAjustes("Apariencia", null, "tema oscuro claro letra tamaño modo facil grande mayores", filtro, abierta, { abierta = it }) {
             Bloque("Tema y letra", null) {
                 Selector(ModoTema.entries, modo, { it.titulo }, alCambiarTema)
                 Text("Tamaño de letra", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
                 Selector(listOf(1f, 1.15f, 1.3f), letra, { when (it) { 1f -> "Normal"; 1.15f -> "Grande"; else -> "Muy grande" } }, alCambiarLetra)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Modo fácil", style = MaterialTheme.typography.bodyLarge)
+                        Text("Letra y botones más grandes en toda la app.", style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                    }
+                    Switch(checked = ModoFacil.activo, onCheckedChange = { ModoFacil.activo = it; app.ajustes.modoFacil = it })
+                }
             }
 
         }
@@ -98,15 +105,18 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 Text("Muestra al lado «≈ X CUP» como orientación.", style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp))
                 Selector(ModoConversion.entries, Conversion.modo, { it.titulo }) { Conversion.modo = it; app.ajustes.modoConversion = it }
-                if (Conversion.modo == ModoConversion.MIA) {
+                // Tu tasa: la usan «Mi tasa» y el total de la lista de la compra (que nunca usa la de los grupos).
+                run {
                     var texto by remember { mutableStateOf(Conversion.tasaMia?.let { "%.0f".format(it) } ?: "") }
                     androidx.compose.material3.OutlinedTextField(texto, { v ->
                         texto = v.filter(Char::isDigit).take(5)
                         val t = texto.toDoubleOrNull()?.takeIf { it > 0 }
                         Conversion.tasaMia = t; app.ajustes.tasaMia = t
-                    }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("CUP por 1 USD") }, singleLine = true,
+                    }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Tu tasa: CUP por 1 USD") },
+                        supportingText = { Text("Para «Mi tasa» y el total de la lista en CUP y USD.") }, singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-                } else if (Conversion.modo == ModoConversion.HOY) {
+                }
+                if (Conversion.modo == ModoConversion.HOY) {
                     val usd = Conversion.tasasHoy["USD"]
                     Text(if (usd != null) "Hoy en tus grupos: ${"%,.0f".format(usd)} CUP por 1 USD." else "Hoy no hay datos suficientes de la tasa: no se convierte.",
                         style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))

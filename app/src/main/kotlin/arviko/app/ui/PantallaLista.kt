@@ -104,6 +104,19 @@ fun PantallaLista(app: ArvikoApp, modifier: Modifier = Modifier) {
                 total.porMoneda.forEach { (m, v) ->
                     Text(importe(v) + " " + m, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS), color = c.secondary)
                 }
+                // Todo junto en CUP y en USD, con la tasa que se use.
+                val tasa = Conversion.tasaUsdLista()
+                if (tasa != null && total.porMoneda.keys.all { it == "CUP" || it == "USD" } && total.porMoneda.isNotEmpty()) {
+                    val (t, origen) = tasa
+                    val enCup = (total.porMoneda["CUP"] ?: 0.0) + (total.porMoneda["USD"] ?: 0.0) * t
+                    if (total.porMoneda.size > 1 || total.porMoneda.containsKey("CUP")) {
+                        Text("En total ≈ " + importe(enCup) + " CUP · ≈ " + importe(enCup / t) + " USD",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = CIFRAS), modifier = Modifier.padding(top = 6.dp))
+                        Text("A " + importe(t) + " CUP por USD (" + origen + ")", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    }
+                } else if (tasa == null && total.porMoneda.isNotEmpty())
+                    Text("Total en CUP y USD: tasa sin configurar (escríbela en Ajustes → Precios y unidades).",
+                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 if (total.sinPrecio > 0) Text("${total.sinPrecio} sin precio", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                     if (lista.any { it.hecho }) TextButton(onClick = { alcance.launch { app.compras.quitarHechos(); recargar() } }) { Text("Quitar lo comprado") }

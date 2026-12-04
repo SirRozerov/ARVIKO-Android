@@ -37,7 +37,7 @@ private val METAL = Color(0xFFC8D2E6); private val MADERA = Color(0xFF785A3C); p
 
 /** Las animaciones del sistema están desactivadas («reducir movimiento»): se queda quieta. */
 @Composable
-private fun sinAnimaciones(): Boolean {
+internal fun sinAnimaciones(): Boolean {
     val c = LocalContext.current
     return remember { android.provider.Settings.Global.getFloat(c.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
