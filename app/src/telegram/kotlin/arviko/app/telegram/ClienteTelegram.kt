@@ -32,6 +32,19 @@ class ClienteTelegram(private val contexto: Context) {
     private val _faltanClaves = MutableStateFlow(false)
     val faltanClaves: StateFlow<Boolean> = _faltanClaves
 
+    /** Telegram rechazó la clave oficial de ARVIKO: la pantalla explica el plan B (poner la propia). */
+    private val _oficialRechazada = MutableStateFlow(false)
+    val oficialRechazada: StateFlow<Boolean> = _oficialRechazada
+    @Volatile private var conOficial = false
+
+    /** Plan B (capa 5): si el error dice que la clave no sirve y era la oficial, se marca y se avisa. */
+    private fun revisarRechazo(mensaje: String?) {
+        if (!conOficial || !arviko.app.telegram.oficial.ClaveOficial.esRechazo(mensaje)) return
+        arviko.app.telegram.oficial.ClaveOficial.marcarRechazada(contexto)
+        conOficial = false
+        _oficialRechazada.value = true
+    }
+
     private val cliente: Client = run {
         Client.execute(TdApi.SetLogVerbosityLevel(0))
         Client.create({ actualizacion -> alActualizar(actualizacion) }, null, null)
@@ -55,7 +68,14 @@ class ClienteTelegram(private val contexto: Context) {
      */
     private fun claveBase(): ByteArray {
         val prefs = contexto.getSharedPreferences("telegram", Context.MODE_PRIVATE)
-        prefs.getString("clave_c", null)?.let { c -> runCatching { Claves.descifrarBytes(c) }.getOrNull()?.let { return it } }
+        prefs.getString("clave_c", null)?.let { c ->
+            runCatching { Claves.descifrarBytes(c) }.getOrNull()?.let { return it }
+            // La llave no está (datos copiados de otro teléfono): la sesión vieja no se puede abrir.
+            // Se aparta y se entra de nuevo con el número; no se borra nada.
+            val dir = contexto.filesDir.resolve("tdlib")
+            if (dir.exists()) dir.renameTo(contexto.filesDir.resolve("tdlib-no-legible-${System.currentTimeMillis()}"))
+            prefs.edit().remove("clave_c").apply()
+        }
         val k = prefs.getString("clave", null)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
             ?: ByteArray(32).also { SecureRandom().nextBytes(it) }
         prefs.edit().putString("clave_c", Claves.cifrarBytes(k)).remove("clave").apply()
@@ -66,6 +86,7 @@ class ClienteTelegram(private val contexto: Context) {
         val claves = Claves.leer(contexto)
         _faltanClaves.value = claves == null
         if (claves == null) return
+        conOficial = Claves.usandoOficial(contexto)
         val dir = contexto.filesDir.resolve("tdlib").absolutePath
         val p = TdApi.SetTdlibParameters().apply {
             useTestDc = false
@@ -83,7 +104,7 @@ class ClienteTelegram(private val contexto: Context) {
             systemVersion = Build.VERSION.RELEASE ?: ""
             applicationVersion = "ARVIKO ${BuildConfig.VERSION_NAME}"
         }
-        cliente.send(p) { }
+        cliente.send(p) { r -> if (r is TdApi.Error) revisarRechazo(r.message) }
     }
 
     /** Envía una petición y espera la respuesta. Respeta las esperas que pide Telegram (FLOOD_WAIT). */
@@ -103,7 +124,8 @@ class ClienteTelegram(private val contexto: Context) {
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T : TdApi.Object> enviarUnaVez(f: TdApi.Function<T>): T = suspendCancellableCoroutine { cont ->
         cliente.send(f) { r ->
-            if (r is TdApi.Error) cont.resumeWithException(ErrorTelegram(r.code, r.message)) else cont.resume(r as T)
+            if (r is TdApi.Error) { revisarRechazo(r.message); cont.resumeWithException(ErrorTelegram(r.code, r.message)) }
+            else cont.resume(r as T)
         }
     }
 

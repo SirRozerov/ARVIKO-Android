@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package arviko.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
@@ -104,7 +105,7 @@ private fun FilaComparacion(f: FilaOferta, masBarata: Boolean, diferencia: Doubl
                 Text(listOfNotNull(importeTexto(f)?.let { "$it ${monedaTexto(f)}" }, cantidadTexto(f)).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
                 Text("${grupoCorto(f.grupo)} · ${fechaRelativa(f)}", style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
-                if (f.precioDudoso || f.esMedicamento) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (f.precioDudoso || f.esMedicamento) androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (f.precioDudoso) Etiqueta("Precio dudoso", Iconos.Aviso, avisos.dudosoFondo, avisos.dudosoTexto)
                     if (f.esMedicamento) Etiqueta("Medicamento", Iconos.Aviso, avisos.medicamentoFondo, avisos.medicamentoTexto)
                 }

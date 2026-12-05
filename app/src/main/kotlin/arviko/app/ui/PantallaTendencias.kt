@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package arviko.app.ui
 
 import androidx.compose.foundation.Canvas
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -37,6 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -104,7 +109,7 @@ fun TarjetaTasa(app: ArvikoApp, alAbrir: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val usd = t.first { it.divisa == "USD" }
     var abierta by remember { mutableStateOf(false) }
-    Card(onClick = { abierta = !abierta }, modifier = Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(18.dp),
+    Card(onClick = { abierta = !abierta }, modifier = Modifier.fillMaxWidth().then(if (Animaciones.reducir) Modifier else Modifier.animateContentSize()), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = c.primaryContainer, contentColor = c.onPrimaryContainer)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             // Franja: lo esencial en una línea. Al tocarla se abre con el detalle.
@@ -114,7 +119,8 @@ fun TarjetaTasa(app: ArvikoApp, alAbrir: () -> Unit) {
                     // La tasa la marca quien COMPRA dólares: es lo que recibe quien los cambia por CUP.
                     val v = usd.compran
                     if (v == null) Text("Pocos datos hoy de quien compra dólares", style = MaterialTheme.typography.titleMedium)
-                    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
                         Text("USD ${cup(v.mediana)}", style = MaterialTheme.typography.titleLarge)
                         Flecha(Tasas.cambio(usd.compranAntes?.mediana, v.mediana))
                         t.filter { it.divisa != "USD" && it.compran != null }.forEach {
@@ -127,9 +133,15 @@ fun TarjetaTasa(app: ArvikoApp, alAbrir: () -> Unit) {
                 Icon(if (abierta) Iconos.Arriba else Iconos.Abajo, if (abierta) "Cerrar" else "Ver detalle", Modifier.size(20.dp))
             }
             if (abierta) {
-                if (usd.venden != null || usd.compran != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ValorTasa("Te compran 1 USD a", usd.compran, usd.compranAntes, Modifier.weight(1f))
-                    ValorTasa("Te venden 1 USD a (otra cara)", usd.venden, usd.vendenAntes, Modifier.weight(1f))
+                if (usd.venden != null || usd.compran != null) {
+                    // Con letra muy grande, una debajo de otra.
+                    if (pocoAncho()) Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ValorTasa("Te compran 1 USD a", usd.compran, usd.compranAntes, Modifier)
+                        ValorTasa("Te venden 1 USD a (otra cara)", usd.venden, usd.vendenAntes, Modifier)
+                    } else Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ValorTasa("Te compran 1 USD a", usd.compran, usd.compranAntes, Modifier.weight(1f))
+                        ValorTasa("Te venden 1 USD a (otra cara)", usd.venden, usd.vendenAntes, Modifier.weight(1f))
+                    }
                 } else Text("Hacen falta al menos ${Tasas.MINIMO_ANUNCIOS} anuncios de hoy. " + if (arviko.app.telegram.Telegram.disponible) "Lee tus grupos en Importar." else "Importa una exportación más reciente.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                 Text("Referencia: la mediana de los anuncios de tus grupos, no un precio exacto.",
@@ -146,7 +158,7 @@ private fun ValorTasa(titulo: String, r: Referencia?, antes: Referencia?, modifi
         Text(titulo, style = MaterialTheme.typography.bodySmall)
         if (r == null) Text("Pocos datos", style = MaterialTheme.typography.titleMedium)
         else {
-            Row(verticalAlignment = Alignment.Bottom) {
+            androidx.compose.foundation.layout.FlowRow(itemVerticalAlignment = Alignment.Bottom) {
                 Text(cup(r.mediana), style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.width(4.dp))
                 Text("CUP", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 5.dp))
@@ -174,7 +186,7 @@ fun GraficoSerie(puntos: List<Pair<Long, Double?>>, modifier: Modifier = Modifie
     val valores = puntos.mapNotNull { it.second } + otra.orEmpty().mapNotNull { it.second }
     // Animación al entrar: la línea se dibuja de izquierda a derecha.
     val avance = remember(puntos) { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(puntos) { avance.animateTo(1f, androidx.compose.animation.core.tween(700)) }
+    LaunchedEffect(puntos) { if (Animaciones.reducir) avance.snapTo(1f) else avance.animateTo(1f, androidx.compose.animation.core.tween(700)) }
     Column(modifier) {
         if (valores.isEmpty()) {
             Text("Sin anuncios en estos días.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
@@ -186,9 +198,12 @@ fun GraficoSerie(puntos: List<Pair<Long, Double?>>, modifier: Modifier = Modifie
         val bajo = medio - rango * 0.65
         val alto = medio + rango * 0.65
         val sel = elegido?.let { puntos.getOrNull(it) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            if (otra != null && nombre != null && nombreOtra != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Leyenda(linea, nombre); Spacer(Modifier.width(10.dp)); Leyenda(lineaOtra, nombreOtra)
+        // FlowRow: si la letra es muy grande, el día elegido baja a su propia línea en vez de partirse letra a letra.
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (otra != null && nombre != null && nombreOtra != null) androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Leyenda(linea, nombre); Leyenda(lineaOtra, nombreOtra)
             } else Text("Máx. ${cupUnidad(max0)}", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
             Text(if (sel?.second != null) "${etiquetaDia(sel.first)}: ${cupUnidad(sel.second!!)} $unidad" else "Toca para ver un día",
                 style = MaterialTheme.typography.labelMedium, color = if (sel != null) linea else c.onSurfaceVariant)
@@ -258,7 +273,7 @@ fun GraficoSerie(puntos: List<Pair<Long, Double?>>, modifier: Modifier = Modifie
                 drawCircle(linea.copy(alpha = 0.25f), 22f, p); drawCircle(linea, 10f, p)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Mín. ${cupUnidad(min0)}", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
             Text("${diaCorto(puntos.first().first)} → ${diaCorto(puntos.last().first)}", style = MaterialTheme.typography.labelSmall,
                 color = c.onSurfaceVariant)
@@ -297,19 +312,42 @@ fun PantallaTendencias(app: ArvikoApp, modifier: Modifier = Modifier) {
     }
     LaunchedEffect(ciudad, app.tareas.terminadas) { cambios = null; cambios = app.tendencias.cambiosSemana(ciudad, hoy) }
     LaunchedEffect(producto, ciudad, dias) { serieProducto = producto?.let { app.tendencias.serie(it, ciudad, hoy, dias) } }
+    // Estilo nuevo: un cuadro por divisa (las tres a la vista) y el producto que más bajó.
+    var cuadros by remember { mutableStateOf<Map<String, SerieProducto>>(emptyMap()) }
+    var destacado by remember { mutableStateOf<SerieProducto?>(null) }
+    val nuevo = Estilo.nuevo
+    LaunchedEffect(nuevo, ciudad, dias, app.tareas.terminadas) {
+        if (nuevo) cuadros = arviko.datos.RepositorioTendencias.DIVISAS.associate { (_, canonico) ->
+            canonico to app.tendencias.serie(canonico, ciudad, hoy, dias, "COMPRA")
+        }
+    }
+    val bajada = cambios?.filter { it.cambio <= -3.0 }?.minByOrNull { it.cambio }
+    LaunchedEffect(nuevo, bajada?.producto, ciudad, dias) {
+        destacado = if (nuevo) bajada?.let { app.tendencias.serie(it.producto, ciudad, hoy, dias) } else null
+    }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Encabezado("Tendencias", subtitulo = "Calculadas solo con los anuncios de tus grupos.", escena = Escena.SENALA)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Encabezado("Tendencias", subtitulo = "Calculadas solo con los anuncios de tus grupos.", escena = Escena.SENALA, ayuda = Ayuda.TENDENCIAS)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
                 if (ciudades.isNotEmpty()) SelectorCiudad(ciudades, ciudad, app::elegirCiudad)
                 FilterChip(dias == 7, { dias = 7 }, { Text("7 días") })
                 FilterChip(dias == 30, { dias = 30 }, { Text("30 días") })
             }
         }
+        if (nuevo) item {
+            // Cuadros de divisas: valor grande, cambio de la semana y una minigráfica. Tocar uno muestra su gráfica abajo.
+            val lista = arviko.datos.RepositorioTendencias.DIVISAS
+            val cuadro: @Composable (String, String, Modifier) -> Unit = { corto, canonico, m ->
+                CuadroDivisa(corto, cuadros[canonico], elegido = divisa == canonico, modifier = m) { divisa = canonico }
+            }
+            if (pocoAncho()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { lista.forEach { (k, v) -> cuadro(k, v, Modifier.fillMaxWidth()) } }
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { lista.forEach { (k, v) -> cuadro(k, v, Modifier.weight(1f)) } }
+        }
         item {
-            Bloque("Divisas", Iconos.Pago) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Bloque(if (nuevo) arviko.datos.RepositorioTendencias.DIVISAS.firstOrNull { it.second == divisa }?.first?.let { "Gráfica del $it" } ?: "Divisas" else "Divisas", Iconos.Pago) {
+                if (!nuevo) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(arviko.datos.RepositorioTendencias.DIVISAS) { (corto, canonico) ->
                         FilterChip(divisa == canonico, { divisa = canonico }, { Text(corto) })
                     }
@@ -323,6 +361,30 @@ fun PantallaTendencias(app: ArvikoApp, modifier: Modifier = Modifier) {
                     GraficoSerie(v.puntos, Modifier.padding(top = 6.dp), unidad = v.unidad.replace("CUP por u", "CUP"),
                         otra = otraCara, nombre = "Te compran", nombreOtra = "Te venden")
                     serieCompra?.let { if (it.referencia != null) ResumenSerie("Te venden a (otra cara)", it) }
+                }
+            }
+        }
+        // Estilo nuevo: el producto que más bajó, en grande, y un consejo de ARVIKO.
+        if (nuevo && bajada != null) item {
+            val s = destacado?.let(::enUnidadElegida)
+            Bloque(bajada.producto.replaceFirstChar { it.uppercase() }, Iconos.Tendencias) {
+                val k = if (bajada.unidad.endsWith("kg") && Peso.librasEnListas) Peso.KG_POR_LB else 1.0
+                val unidad = if (k != 1.0) bajada.unidad.replace("kg", "lb") else bajada.unidad
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${cupUnidad(bajada.ahora * k)} $unidad", style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = CIFRAS),
+                        fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    Flecha(bajada.cambio)
+                }
+                if (s != null) GraficoSerie(s.puntos, Modifier.padding(top = 6.dp), unidad = s.unidad)
+            }
+        }
+        if (nuevo && bajada != null) item {
+            androidx.compose.material3.Surface(color = c.secondaryContainer, contentColor = c.onSecondaryContainer,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                    Mascota(Escena.SALUDO, 52.dp)
+                    Text("Buen momento para ${bajada.producto}: está un ${String.format(ES, "%.0f", -bajada.cambio)} % más barato que la semana pasada en tus grupos.",
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
                 }
             }
         }
@@ -391,3 +453,41 @@ private fun ResumenSerie(titulo: String, serie: SerieProducto) {
 }
 
 @Suppress("unused") private val transparente = Color.Transparent
+
+
+/** Estilo nuevo: cuadro de una divisa con su valor de referencia, el cambio de la semana y una minigráfica. */
+@Composable
+private fun CuadroDivisa(nombre: String, serie: SerieProducto?, elegido: Boolean, modifier: Modifier, alElegir: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val r = serie?.referencia
+    val cambio = serie?.let { Tasas.cambio(it.semanaAnterior, it.semanaActual) }
+    androidx.compose.material3.Surface(color = if (elegido) c.primaryContainer else c.surfaceContainer,
+        contentColor = if (elegido) c.onPrimaryContainer else c.onSurface, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        modifier = modifier.semantics { selected = elegido }.clickable(onClickLabel = "Ver la gráfica del $nombre", onClick = alElegir)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(nombre, style = MaterialTheme.typography.labelLarge)
+            if (serie == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 10.dp))
+            else if (r == null) Text("Pocos datos", style = MaterialTheme.typography.titleMedium)
+            else Text(cup(r.mediana), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS), fontWeight = FontWeight.ExtraBold)
+            Flecha(cambio)
+            serie?.puntos?.let { MiniGrafica(it, if (elegido) c.onPrimaryContainer else c.secondary, Modifier.fillMaxWidth().padding(top = 6.dp).height(28.dp)) }
+        }
+    }
+}
+
+/** Línea simple de los últimos días (sin ejes): solo para ver si sube o baja. TalkBack no la lee (el cambio ya va en texto). */
+@Composable
+private fun MiniGrafica(puntos: List<Pair<Long, Double?>>, color: Color, modifier: Modifier) {
+    val v = puntos.mapNotNull { it.second }
+    if (v.size < 2) return
+    val min = v.min(); val max = v.max(); val rango = (max - min).takeIf { it > 0 } ?: 1.0
+    androidx.compose.foundation.Canvas(modifier.clearAndSetSemantics { }) {
+        val paso = size.width / (v.size - 1)
+        val camino = androidx.compose.ui.graphics.Path()
+        v.forEachIndexed { i, y ->
+            val px = i * paso; val py = size.height - ((y - min) / rango).toFloat() * size.height
+            if (i == 0) camino.moveTo(px, py) else camino.lineTo(px, py)
+        }
+        drawPath(camino, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}

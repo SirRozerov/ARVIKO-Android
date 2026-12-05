@@ -13,6 +13,14 @@ import kotlin.math.roundToLong
 
 /** Conversión entre el modelo del motor y las filas de Room. */
 object Conversiones {
+    /**
+     * Equipos que nunca valen menos de unos miles de CUP. Sin moneda escrita y por debajo de
+     * [TOPE_USD_SUPUESTO], el precio se toma como USD (marcado como supuesto). Prueba de calidad, 4 dic 2026.
+     */
+    val PRODUCTOS_CAROS = setOf("laptop", "telefono", "tablet", "televisor", "aire acondicionado", "refrigerador", "lavadora",
+        "motorina", "monitor", "freidora de aire")
+    const val TOPE_USD_SUPUESTO = 5_000.0
+
     /** 1425.5 -> 142550. El motor usa Double; la base, céntimos enteros. */
     fun aCentimos(valor: Double): Long = (valor * 100.0).roundToLong()
     fun deCentimos(c: Long): Double = c / 100.0
@@ -22,9 +30,11 @@ object Conversiones {
     fun aEntidad(o: Oferta, mensajeId: Long, indice: Int, productoId: Long, monedaPorDefecto: String? = null, detalles: String = ""): OfertaEntidad {
         // Divisas: la tasa siempre es en CUP, pero nadie lo escribe: también es un supuesto.
         val esDivisa = o.categoria == "divisas"
-        val suponer = o.precio != null && o.moneda == null && monedaPorDefecto != null
+        // «Laptop 450»: ningún equipo caro cuesta 450 CUP; ese número son dólares (supuesto).
+        val enDolares = o.precio != null && o.moneda == null && o.productoBase in PRODUCTOS_CAROS && o.precio!!.valor < TOPE_USD_SUPUESTO
+        val suponer = o.precio != null && o.moneda == null && (monedaPorDefecto != null || enDolares)
         return aEntidadBase(o, mensajeId, indice, productoId).copy(
-            moneda = if (suponer) monedaPorDefecto else o.moneda?.name,
+            moneda = if (enDolares) "USD" else if (suponer) monedaPorDefecto else o.moneda?.name,
             monedaSupuesta = suponer || (esDivisa && o.precio != null),
             detalles = detalles,
         )

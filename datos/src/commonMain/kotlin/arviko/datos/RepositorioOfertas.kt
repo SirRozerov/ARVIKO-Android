@@ -39,14 +39,16 @@ class RepositorioOfertas(
      * @param soloDomicilio solo anuncios que dicen que hacen domicilio (gratis o no).
      */
     suspend fun buscar(c: Consulta, limite: Int = 50, grupoId: Long? = null, soloDomicilio: Boolean = false, ciudad: String? = null,
-                       excluirGrupoId: Long? = null, ocultarDudosos: Boolean = false): ResultadoBusquedaDatos {
+                       excluirGrupoId: Long? = null, ocultarDudosos: Boolean = false): ResultadoBusquedaDatos =
+        // Filtrar y ordenar miles de filas fuera del hilo de la pantalla: la app no se traba en móviles sencillos.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val gruposCiudad = ciudad?.let { cd -> dao.grupos().filter { it.ciudad == cd }.map { it.id }.toSet() }
         // «Esto está mal»: las ofertas ocultadas por el usuario no salen.
         val ocultas = dao.ocultas().map { Triple(it.grupoId, it.mensajeIdOrigen, it.indice) }.toSet()
         val mensajes = c.dudas.map { "pendiente de aclarar: $it" }.toMutableList()
         if (!c.tieneCriterio) {
             mensajes += "no se reconoció producto, categoría ni fecha en la consulta"
-            return ResultadoBusquedaDatos(c, emptyList(), 0, mensajes)
+            return@withContext ResultadoBusquedaDatos(c, emptyList(), 0, mensajes)
         }
         val fts = c.terminos.takeIf { it.isNotEmpty() }?.joinToString(" ") { "${it.replace("\"", "")}*" }
         val filas = dao.buscarOfertas(
@@ -81,12 +83,12 @@ class RepositorioOfertas(
         val ordenadas = ordenar(unicas, c.orden).let { l ->
             if (exacto == null || c.orden != arviko.motor.busqueda.Orden.FECHA) l
             else l.sortedWith(compareByDescending<FilaOferta> { it.fechaDia ?: Long.MIN_VALUE }
-                .thenBy { if (it.base == exacto || it.producto == exacto) 0 else 1 }
+                .thenBy { if (it.esCombo) 2 else if (it.base == exacto || it.producto == exacto) 0 else 1 }
                 .thenByDescending { it.fechaHoraUtc ?: 0 })
         }
         if (ordenadas.isEmpty()) mensajes += "sin resultados para los criterios indicados"
         val lim = c.limite ?: limite
-        return ResultadoBusquedaDatos(c, ordenadas.take(lim), ordenadas.size, mensajes, veces)
+        return@withContext ResultadoBusquedaDatos(c, ordenadas.take(lim), ordenadas.size, mensajes, veces)
     }
 
     /**
@@ -116,13 +118,13 @@ class RepositorioOfertas(
     suspend fun textoDe(f: FilaOferta): String? = if (f.textoPurgado) null else dao.textoDe(f.grupoId, f.mensajeIdOrigen)?.takeIf { it.isNotBlank() }
 
     /** Comparación de un producto exacto («arroz importado» no se compara con «arroz»). */
-    suspend fun comparar(canonico: String, incluirAgotados: Boolean = false): ComparacionDatos {
+    suspend fun comparar(canonico: String, incluirAgotados: Boolean = false): ComparacionDatos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val filas = unaPorAnuncio(dao.buscarOfertas(null, canonico, null, null, null, null, null, null, incluirAgotados, null, 5_000)).first
         val (comparables, no) = filas.partition { it.precioUnitario != null && it.moneda != null && it.unidadBase != null }
         val grupos = comparables.groupBy { it.moneda!! to it.unidadBase!! }
             .map { (k, v) -> GrupoComparacion(k.first, k.second, v.sortedBy { it.precioUnitario }) }
             .sortedWith(compareBy({ it.moneda != "CUP" }, { it.moneda }, { it.unidadBase }))
-        return ComparacionDatos(grupos, no)
+        ComparacionDatos(grupos, no)
     }
 
     /** Historial de precios de un producto exacto, del más antiguo al más reciente (incluye textos ya purgados). */
@@ -134,7 +136,9 @@ class RepositorioOfertas(
 
     private fun ordenar(l: List<FilaOferta>, orden: Orden): List<FilaOferta> {
         // Los precios dudosos van al final: se muestran, pero no encabezan «el más barato».
-        val porMoneda = compareBy<FilaOferta>({ it.precioDudoso }, { it.moneda == null }, { it.moneda != "CUP" }, { it.moneda })
+        // También al final: combos (precio de varios productos) y precios de una caja entera.
+        val porMoneda = compareBy<FilaOferta>({ it.precioDudoso }, { it.esCombo || it.avisos.contains(arviko.motor.extraccion.ExtractorOfertas.AVISO_POR_CAJA) },
+            { it.moneda == null }, { it.moneda != "CUP" }, { it.moneda })
         val c: Comparator<FilaOferta> = when (orden) {
             Orden.PRECIO -> porMoneda.thenBy(nullsLast()) { it.precioCentimos }
             Orden.PRECIO_DESC -> porMoneda.thenBy(nullsLast()) { it.precioCentimos?.let { p -> -p } }

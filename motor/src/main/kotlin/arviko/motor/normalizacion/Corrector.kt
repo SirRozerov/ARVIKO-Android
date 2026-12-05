@@ -19,14 +19,15 @@ class Corrector(
     /** Palabras que nunca se corrigen (relleno, unidades, monedas). */
     private val protegidas: Set<String> = emptySet(),
 ) {
-    private val cache = HashMap<String, String>()
+    // Concurrente: la lectura de varios grupos analiza anuncios en varios hilos a la vez.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun corregir(palabra: String): String {
         explicitas[palabra]?.let { return it }
         if (palabra in vocabulario || palabra in protegidas) return palabra
         // Letras repetidas al teclear («cafee», «arrozz»): si sin ellas es una palabra conocida, vale.
         // «rr», «ll» y «cc» se respetan (son de la lengua).
-        val sinRepetir = palabra.replace(Regex("([a-z])\\1+")) { m -> if (m.value[0] in "rlc") m.value.take(2) else m.value.take(1) }
+        val sinRepetir = palabra.replace(LETRAS_REPETIDAS) { m -> if (m.value[0] in "rlc") m.value.take(2) else m.value.take(1) }
         if (sinRepetir != palabra && sinRepetir in vocabulario) return sinRepetir
         if (palabra.length <= 4 || palabra.any { it.isDigit() }) return palabra
         return cache.getOrPut(palabra) { masCercana(palabra) ?: palabra }
@@ -56,6 +57,7 @@ class Corrector(
     }
 
     companion object {
+        private val LETRAS_REPETIDAS = Regex("([a-z])\\1+")
         fun umbralPara(longitud: Int): Int = when {
             longitud <= 4 -> 0
             longitud <= 7 -> 1

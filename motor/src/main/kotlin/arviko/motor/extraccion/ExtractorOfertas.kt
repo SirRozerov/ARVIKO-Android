@@ -265,6 +265,9 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         if (cantidad == null) avisos += "sin cantidad declarada"
         cantidad?.nota?.let { avisos += it }
         if (analisis.precio != null && cantidad == null) avisos += "sin precio por unidad: falta la cantidad"
+        // «Malta guajira caja 6000»: el único precio es el de la caja entera (no se mezcla con el de una).
+        if (analisis.precio != null && cantidad == null && BULTO.containsMatchIn(texto) && !EN_SU_CAJA.containsMatchIn(texto))
+            avisos += AVISO_POR_CAJA
 
         val disponibilidad = if (propia.disponibilidad == Disponibilidad.NO_DECLARADA) disponibilidadGlobal else propia.disponibilidad
         val vigencia = vigenciaDe(texto, fechaPublicacion)
@@ -382,6 +385,10 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
             "^$MONEDA_OPCIONAL\\s*(?:/|la|el|por|cada)\\s*(kg|kilo|libra|lb|litro|lt|l|unidad|u|docena)(?![\\p{L}\\d])"
         )
         private val HASTA = Regex("\\bhasta\\b")
+        /** Aviso de una oferta cuyo precio es el de una caja o un bulto sin decir cuántas trae. */
+        const val AVISO_POR_CAJA = "precio por caja o bulto"
+        private val BULTO = Regex("\\b(?:caja|cajas|jaba|jabas|fardo|fardos|paca|pacas|bulto|bultos)\\b")
+        private val EN_SU_CAJA = Regex("\\b(?:en|con) su caja\\b")
         private val SUELTO = Regex("\\b(?:suelt[oa]s?|la unidad|por unidad|cada uno|cada una)\\b")
         private val POR_UNIDAD_ANTES = Regex("(?<![\\p{L}])(?:por|x|la|el|cada)\\s+(kg|kilo|libra|lb|litro)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
         private val TRAE_PIEZAS = Regex(

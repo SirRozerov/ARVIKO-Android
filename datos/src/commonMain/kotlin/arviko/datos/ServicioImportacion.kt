@@ -17,6 +17,10 @@ import arviko.motor.normalizacion.Privacidad
 import arviko.motor.normalizacion.Texto
 import arviko.motor.reglas.Deduplicador
 import arviko.motor.reglas.OfertaIndexada
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -176,17 +180,22 @@ class ServicioImportacion(
         val avisos = mutableListOf<String>()
         val limiteTexto = hoy().minusDays(opciones.diasRetencionTexto.toLong()).toEpochDay()
         val limiteAntiguedad = hoy().minusDays(opciones.diasMaximos.toLong()).toEpochDay()
+        var antiguos = 0
+        val validos = mensajes.filter { m ->
+            val viejo = (m.fecha?.toEpochDay() ?: Long.MAX_VALUE) < limiteAntiguedad
+            if (viejo) antiguos++
+            !viejo && m.texto.isNotBlank() && m.texto.length <= 20_000
+        }.distinctBy { it.idOrigen }
+        // Lo pesado (leer los anuncios) ANTES de la transacción: mientras un grupo se analiza, otro
+        // puede estar guardando, y la base queda libre para la lista, los favoritos o la búsqueda.
+        val analisis = analizar(validos, dao.grupoPorChatId(chatId)?.nombre ?: nombre)
         return db.useWriterConnection { conexion ->
             conexion.immediateTransaction {
                 val grupo = resolverGrupo(chatId, tipo, nombre, null, avisos)
                 if (grupo.excluidoMotivo != null) throw ErrorImportacion("El grupo «${grupo.nombre}» está excluido.")
                 val cuenta = Contadores()
-                val validos = mensajes.filter { m ->
-                    val viejo = (m.fecha?.toEpochDay() ?: Long.MAX_VALUE) < limiteAntiguedad
-                    if (viejo) cuenta.antiguos++
-                    !viejo && m.texto.isNotBlank() && m.texto.length <= 20_000
-                }.distinctBy { it.idOrigen }
-                validos.chunked(LOTE).forEach { guardarLote(grupo, it, limiteTexto, cuenta) }
+                cuenta.antiguos = antiguos
+                validos.indices.chunked(LOTE).forEach { r -> guardarLote(grupo, r.map(validos::get), limiteTexto, cuenta, r.map(analisis::get)) }
                 val viejos = if (opciones.posproceso) dao.borrarMensajesAnterioresA(limiteAntiguedad) else 0
                 val purgados = if (opciones.posproceso) dao.purgarTextoAnteriorA(limiteTexto) else 0
                 val clusters = if (opciones.posproceso) recalcularDuplicados(limiteTexto) else 0
@@ -284,13 +293,40 @@ class ServicioImportacion(
         }
     }
 
-    private suspend fun guardarLote(grupo: GrupoEntidad, lote: List<MensajeExportado>, limiteTexto: Long, cuenta: Contadores) {
+    /** Un mensaje ya analizado: texto depurado, huella, detalles y ofertas. */
+    private class Analisis(val texto: String, val huella: String, val detalles: String,
+                           val ofertas: List<arviko.motor.modelo.Oferta>, val detallesOferta: List<String>)
+
+    /**
+     * Analiza un lote repartido en varios hilos (leer anuncios es lo que más tarda al leer muchos
+     * grupos; guardar es mucho más rápido). Las cachés y el corrector del motor admiten varios hilos.
+     */
+    private suspend fun analizar(lote: List<MensajeExportado>, nombreGrupo: String): List<Analisis> {
+        fun uno(m: MensajeExportado): Analisis {
+            // Se analiza el texto ya depurado (sin teléfonos ni enlaces): el mismo que se guarda y
+            // que usa «Recalcular», para que ambos den lo mismo.
+            val (texto, huella) = normalizado(m.texto)
+            val ofs = ofertasDe(huella, texto, m.fecha, nombreGrupo)
+            return Analisis(texto, huella, detallesDe(texto), ofs, detallesPorOferta(huella, texto, ofs))
+        }
+        if (lote.size < 64 || HILOS_ANALISIS < 2) return lote.map(::uno)
+        return coroutineScope {
+            lote.chunked((lote.size + HILOS_ANALISIS - 1) / HILOS_ANALISIS)
+                .map { parte -> async(analisisDispatcher) { parte.map(::uno) } }.awaitAll().flatten()
+        }
+    }
+
+    private suspend fun guardarLote(grupo: GrupoEntidad, lote: List<MensajeExportado>, limiteTexto: Long, cuenta: Contadores,
+                                    hecho: List<Analisis>? = null) {
+        val analisis = hecho ?: analizar(lote, grupo.nombre)
+        val deMensaje = java.util.IdentityHashMap<MensajeExportado, Analisis>(lote.size).apply { lote.forEachIndexed { i, m -> put(m, analisis[i]) } }
         val existentes = dao.mensajesExistentes(grupo.id, lote.map { it.idOrigen }).associateBy { it.mensajeIdOrigen }
         val candidatos = ArrayList<Pair<MensajeExportado, MensajeEntidad>>()
         val nuevos = ArrayList<Pair<MensajeExportado, MensajeEntidad>>()
         val editados = ArrayList<Pair<MensajeExportado, Long>>()
         for (m in lote) {
-            val (texto, huella) = normalizado(m.texto)
+            val a = deMensaje.getValue(m)
+            val texto = a.texto; val huella = a.huella
             val purgar = (m.fecha?.toEpochDay() ?: Long.MAX_VALUE) < limiteTexto
             val previo = existentes[m.idOrigen]
             when {
@@ -298,11 +334,11 @@ class ServicioImportacion(
                     grupoId = grupo.id, mensajeIdOrigen = m.idOrigen, fechaHoraUtc = m.fechaHoraUtc,
                     fechaDia = m.fecha?.toEpochDay(), textoNormalizado = if (purgar) "" else texto, huellaTexto = huella,
                     editado = m.editado, textoPurgado = purgar, versionExtraccion = VERSION_EXTRACCION,
-                    detalles = detallesDe(texto))
+                    detalles = a.detalles)
                 previo.huellaTexto == huella -> cuenta.sinCambios++
                 else -> {
                     dao.actualizarMensaje(previo.id, if (purgar) "" else texto, huella, purgar, m.fechaHoraUtc, m.fecha?.toEpochDay(), VERSION_EXTRACCION)
-                    dao.fijarDetalles(previo.id, detallesDe(texto))
+                    dao.fijarDetalles(previo.id, a.detalles)
                     editados += m to previo.id
                 }
             }
@@ -344,13 +380,11 @@ class ServicioImportacion(
         cuenta.nuevos += nuevos.size
         cuenta.actualizados += editados.size
         val paraExtraer = nuevos.mapIndexed { i, (m, e) -> Triple(m, ids[i], e.huellaTexto) } +
-            editados.map { (m, id) -> Triple(m, id, normalizado(m.texto).second) }
-        val filas = paraExtraer.flatMap { (m, mensajeId, huella) ->
-            // Se analiza el texto ya depurado (sin teléfonos ni enlaces): el mismo que se guarda y
-            // que usa «Recalcular», para que ambos den lo mismo.
-            val texto = normalizado(m.texto).first
-            val ofs = ofertasDe(huella, texto, m.fecha, grupo.nombre)
-            val det = detallesPorOferta(huella, texto, ofs)
+            editados.map { (m, id) -> Triple(m, id, deMensaje.getValue(m).huella) }
+        val filas = paraExtraer.flatMap { (m, mensajeId, _) ->
+            val a = deMensaje.getValue(m)
+            val ofs = a.ofertas
+            val det = a.detallesOferta
             ofs.mapIndexed { i, o -> Conversiones.aEntidad(o, mensajeId, i, productoId(o.producto, o.productoBase, o.variante, o.categoria, o.esCombo), grupo.monedaPorDefecto, det.getOrElse(i) { "" }) }
         }
         if (filas.isNotEmpty()) dao.insertarOfertas(filas)
@@ -390,8 +424,16 @@ class ServicioImportacion(
         t to sha256(t)
     }
 
-    private class Lru<K, V>(private val maximo: Int) : LinkedHashMap<K, V>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > maximo
+    /**
+     * Caché de los últimos [maximo] resultados. Admite varios hilos: se calcula fuera del cerrojo
+     * (dos hilos pueden calcular lo mismo a la vez; da igual, el resultado es el mismo).
+     */
+    private class Lru<K : Any, V : Any>(private val maximo: Int) {
+        private val mapa = object : LinkedHashMap<K, V>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > maximo
+        }
+        fun getOrPut(clave: K, calcular: () -> V): V =
+            synchronized(mapa) { mapa[clave] } ?: calcular().also { v -> synchronized(mapa) { mapa[clave] = v } }
     }
 
     /** Mensajes con texto guardado que se analizaron con reglas anteriores (los purgados no se pueden reanalizar). */
@@ -421,6 +463,7 @@ class ServicioImportacion(
                 val ofs = ofertasDe(m.huellaTexto, m.texto, m.fechaDia?.let(LocalDate::ofEpochDay), g?.nombre.orEmpty())
                 Triple(m, ofs, detallesPorOferta(m.huellaTexto, m.texto, ofs))
             }
+            val detallesMensaje = lote.associate { it.id to detallesDe(it.texto) }
             val filas = calculadas.flatMap { (m, ofs, det) ->
                 val g = grupos[m.grupoId]
                 ofs.mapIndexed { i, o -> Conversiones.aEntidad(o, m.id, i, productoId(o.producto, o.productoBase, o.variante, o.categoria, o.esCombo), g?.monedaPorDefecto, det.getOrElse(i) { "" }) }
@@ -430,7 +473,7 @@ class ServicioImportacion(
                     dao.borrarOfertasDe(lote.map { it.id })
                     if (filas.isNotEmpty()) dao.insertarOfertas(filas)
                     dao.marcarVersion(lote.map { it.id }, VERSION_EXTRACCION)
-                    lote.forEach { m -> dao.fijarDetalles(m.id, detallesDe(m.texto)) }
+                    lote.forEach { m -> dao.fijarDetalles(m.id, detallesMensaje.getValue(m.id)) }
                 }
             }
             hechos += lote.size
@@ -442,7 +485,7 @@ class ServicioImportacion(
         return minOf(hechos, total)
     }
 
-    private val productos = HashMap<String, Long>()
+    private val productos = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private suspend fun productoId(canonico: String, base: String, variante: String?, categoria: String, combo: Boolean): Long =
         productos[canonico] ?: (dao.productoPorCanonico(canonico)?.id
@@ -491,6 +534,9 @@ class ServicioImportacion(
 
     companion object {
         const val LOTE = 500
+        /** Hilos para analizar anuncios: deja un núcleo libre para la pantalla; como mucho 4 (móviles modestos). */
+        private val HILOS_ANALISIS = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
+        private val analisisDispatcher = Dispatchers.Default.limitedParallelism(HILOS_ANALISIS)
         const val DIAS_MAXIMOS_POR_DEFECTO = 60
         /** Súbelo cuando cambien las reglas del motor: permitirá re-extraer lo guardado. */
         const val VERSION_EXTRACCION = 10
@@ -503,7 +549,13 @@ class ServicioImportacion(
             return d.digest().joinToString("") { "%02x".format(it) }
         }
 
-        fun sha256(t: String): String =
-            MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
+        fun sha256(t: String): String {
+            // Hexadecimal a mano: igual que «%02x» por byte, pero sin formatear 32 veces por mensaje.
+            val d = MessageDigest.getInstance("SHA-256").digest(t.toByteArray())
+            val sb = StringBuilder(d.size * 2)
+            for (b in d) { val v = b.toInt() and 0xFF; sb.append(HEX[v ushr 4]).append(HEX[v and 0x0F]) }
+            return sb.toString()
+        }
+        private const val HEX = "0123456789abcdef"
     }
 }

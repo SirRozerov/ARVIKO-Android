@@ -12,9 +12,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -56,8 +59,11 @@ enum class Seccion(val titulo: String, val icono: ImageVector) {
 fun PantallaPrincipal(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) -> Unit,
                       letra: Float = 1f, alCambiarLetra: (Float) -> Unit = {}) {
     var inicio by rememberSaveable { mutableStateOf(true) }
-    LaunchedEffect(Unit) { if (inicio) { delay(1100); inicio = false } }
-    Crossfade(targetState = inicio, label = "inicio") { mostrarInicio ->
+    // Sin animaciones, la pantalla de inicio dura menos (arranque más rápido en móviles sencillos).
+    val quieta = sinAnimaciones()
+    LaunchedEffect(Unit) { if (inicio) { delay(if (quieta) 500 else 1100); inicio = false } }
+    if (quieta) { if (inicio) PantallaInicio() else Navegacion(app, modo, alCambiarTema, letra, alCambiarLetra) }
+    else Crossfade(targetState = inicio, label = "inicio") { mostrarInicio ->
         if (mostrarInicio) PantallaInicio() else Navegacion(app, modo, alCambiarTema, letra, alCambiarLetra)
     }
 }
@@ -84,12 +90,17 @@ private fun Navegacion(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema)
     // La búsqueda vive aquí para que siga ahí al volver de «Comparar» o de otra sección.
     val busqueda = remember { EstadoBusqueda() }
     LaunchedEffect(app.tareas.consultaPendiente) { if (app.tareas.consultaPendiente != null) { seccion = Seccion.BUSCAR; comparando = null } }
+    // «Atrás» del teléfono: primero cierra Comparar, luego vuelve a Buscar; desde Buscar, sale de la app.
+    androidx.activity.compose.BackHandler(enabled = comparando != null || seccion != Seccion.BUSCAR) {
+        if (comparando != null) comparando = null else seccion = Seccion.BUSCAR
+    }
     Scaffold(containerColor = MaterialTheme.colorScheme.background    ) { relleno ->
         // El contenido deja sitio abajo para la barra flotante.
-        val m = Modifier.padding(top = relleno.calculateTopPadding(), bottom = relleno.calculateBottomPadding() + 84.dp)
+        val m = Modifier.padding(top = relleno.calculateTopPadding(), bottom = relleno.calculateBottomPadding() + 92.dp)
         Box(Modifier.fillMaxSize()) {
         AnimatedContent(targetState = comparando to seccion, label = "seccion",
-            transitionSpec = { fadeIn() togetherWith fadeOut() }) { (comp, sec) ->
+            transitionSpec = { if (Animaciones.reducir) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                else fadeIn() togetherWith fadeOut() }) { (comp, sec) ->
             when {
                 comp != null -> PantallaComparar(app, comp, alVolver = { comparando = null }, modifier = m)
                 sec == Seccion.BUSCAR -> PantallaBuscar(app, busqueda, alComparar = { comparando = it }, alImportar = { seccion = Seccion.IMPORTAR },
@@ -103,27 +114,44 @@ private fun Navegacion(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema)
         // Guía corta la primera vez que se abre la app.
         var verGuia by remember { mutableStateOf(!app.ajustes.guiaVista) }
         if (verGuia) GuiaInicial(alTerminar = { app.ajustes.guiaVista = true; verGuia = false; seccion = Seccion.IMPORTAR })
+        else if (arviko.app.BaseCifrada.reiniciada || remember { arviko.app.BaseCifrada.hayAviso(app) }) AvisoDatosReiniciados(app)
+        else AvisoVersionNueva(app)
         BarraFlotante(seccion.takeIf { comparando == null }, Modifier.align(Alignment.BottomCenter)
             .padding(bottom = relleno.calculateBottomPadding() + 12.dp, start = 24.dp, end = 24.dp)) { seccion = it; comparando = null }
         }
     }
 }
 
-/** Barra de navegación flotante en forma de píldora: solo iconos, la sección activa en una cápsula clara. */
+/**
+ * Barra de navegación flotante en forma de píldora: icono y nombre de cada sección (más clara para
+ * quien no reconoce los iconos). La activa va en una cápsula y su icono da un saltito al elegirla.
+ * Si no caben enteros (pantalla estrecha o letra grande) solo se ven los iconos; TalkBack lee el nombre igual.
+ */
 @Composable
 private fun BarraFlotante(actual: Seccion?, modifier: Modifier = Modifier, alElegir: (Seccion) -> Unit) {
     val c = MaterialTheme.colorScheme
-    androidx.compose.material3.Surface(modifier.fillMaxWidth().widthIn(max = 420.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-        color = c.surfaceContainerHigh.copy(alpha = 0.94f), shadowElevation = 8.dp, tonalElevation = 2.dp) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+    // Los nombres solo si caben enteros (en móviles estrechos o con letra grande, solo iconos).
+    val conNombres = anchoEnLetras() >= 380f
+    val quieta = sinAnimaciones()
+    androidx.compose.material3.Surface(modifier.fillMaxWidth().widthIn(max = 460.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = c.surfaceContainerHigh.copy(alpha = 0.96f), shadowElevation = 8.dp, tonalElevation = 2.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, c.outline.copy(alpha = 0.5f))) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically) {
             Seccion.entries.forEach { s ->
                 val activa = s == actual
                 val fondo by androidx.compose.animation.animateColorAsState(if (activa) c.primaryContainer else Color.Transparent, label = "fondo")
-                Box(Modifier.weight(1f).height(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                val escala by androidx.compose.animation.core.animateFloatAsState(if (activa && !quieta) 1.15f else 1f,
+                    androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "salto")
+                val color = if (activa) c.onPrimaryContainer else c.onSurfaceVariant
+                Column(Modifier.weight(1f).height(if (conNombres) 58.dp else 48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .background(fondo).clickable(onClickLabel = s.titulo) { alElegir(s) }
-                    .semantics { contentDescription = s.titulo; selected = activa }, contentAlignment = Alignment.Center) {
-                    Icon(s.icono, contentDescription = null, tint = if (activa) c.onPrimaryContainer else c.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                    .semantics { contentDescription = s.titulo; selected = activa },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(s.icono, contentDescription = null, tint = color,
+                        modifier = Modifier.size(24.dp).graphicsLayer { scaleX = escala; scaleY = escala })
+                    if (conNombres) Text(s.titulo, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1,
+                        softWrap = false, fontWeight = if (activa) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }
@@ -162,4 +190,78 @@ private fun GuiaInicial(alTerminar: () -> Unit) {
         },
         dismissButton = { if (paso < pasos.lastIndex) androidx.compose.material3.TextButton(onClick = alTerminar) { Text("Saltar") } },
     )
+}
+
+/**
+ * Versión nueva, dentro de la app: ARVIKO lo anuncia con su megáfono. Se comprueba al abrir (como
+ * mucho una vez al día y solo con el aviso encendido) y sale una sola vez por versión: si se avisó
+ * por notificación o aquí, no se repite. Decisión del proyecto (4 dic 2026).
+ */
+@Composable
+private fun AvisoVersionNueva(app: ArvikoApp) {
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    var nueva by remember { mutableStateOf<arviko.datos.EstadoActualizacion.Nueva?>(null) }
+    LaunchedEffect(Unit) {
+        if (!app.ajustes.avisoVersion) return@LaunchedEffect
+        val hoy = java.time.LocalDate.now().toEpochDay()
+        if (app.ajustes.ultimaComprobacionVersion == hoy) {
+            // Ya se preguntó hoy (la notificación diaria o una apertura anterior): se usa lo guardado.
+            val pendiente = app.ajustes.versionPendiente
+            if (pendiente != null && pendiente != app.ajustes.versionVistaEnApp)
+                nueva = arviko.datos.EstadoActualizacion.Nueva(pendiente, app.ajustes.enlacePendiente ?: arviko.datos.Actualizaciones.URL_LANZAMIENTOS)
+            return@LaunchedEffect
+        }
+        val instalada = runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: return@LaunchedEffect
+        val e = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { arviko.app.comprobarActualizacion(instalada) }
+        if (e is arviko.datos.EstadoActualizacion.NoSePudo) return@LaunchedEffect
+        app.ajustes.ultimaComprobacionVersion = hoy
+        if (e is arviko.datos.EstadoActualizacion.Nueva) {
+            app.ajustes.versionPendiente = e.version; app.ajustes.enlacePendiente = e.enlace
+            if (e.version != app.ajustes.versionVistaEnApp) nueva = e
+        } else app.ajustes.versionPendiente = null
+    }
+    var actualizando by remember { mutableStateOf<arviko.datos.EstadoActualizacion.Nueva?>(null) }
+    fun abrirGithub(enlace: String) =
+        runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(enlace))) }
+    actualizando?.let { a -> ActualizarAhora(a.version, alGithub = { abrirGithub(a.enlace) }) { actualizando = null } }
+    val n = nueva ?: return
+    fun cerrar() { app.ajustes.versionVistaEnApp = n.version; nueva = null }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = ::cerrar,
+        icon = { Mascota(Escena.ANUNCIO, if (pocoAncho()) 80.dp else 120.dp) },
+        title = { Text("¡Hay una versión nueva!", textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
+        text = {
+            // Con letra muy grande el texto se desplaza; los botones siguen visibles.
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Text("ARVIKO Shop ${n.version} ya está en GitHub. Trae mejoras y arreglos.\n\n" +
+                "ARVIKO puede descargarla y comprobarla por ti, o puedes ir a GitHub. Nada se instala sin que toques «Instalar».",
+                style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth())
+            }
+        },
+        // Botones uno debajo de otro, anchos: fáciles de tocar con letra grande.
+        confirmButton = {
+            Column(Modifier.fillMaxWidth()) {
+                val ancho = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                androidx.compose.material3.Button(onClick = { actualizando = n; cerrar() }, modifier = ancho) { Text("Actualizar ahora") }
+                androidx.compose.material3.TextButton(onClick = { abrirGithub(n.enlace); cerrar() }, modifier = ancho) { Text("Ir a GitHub") }
+                androidx.compose.material3.TextButton(onClick = ::cerrar, modifier = ancho) { Text("Ahora no") }
+            }
+        },
+    )
+}
+
+/** Los datos guardados no se pudieron abrir (copiados de otro teléfono) y se empezó de cero. Se avisa una vez. */
+@Composable
+private fun AvisoDatosReiniciados(app: ArvikoApp) {
+    var abierto by remember { mutableStateOf(true) }
+    if (!abierto) return
+    fun cerrar() { arviko.app.BaseCifrada.avisoVisto(app); abierto = false }
+    androidx.compose.material3.AlertDialog(onDismissRequest = { cerrar() },
+        icon = { Mascota(Escena.PENSAR, 64.dp) },
+        title = { Text("Empezamos de cero") },
+        text = { Text("ARVIKO no pudo abrir los datos guardados en este teléfono. Pasa cuando se copian de otro teléfono: " +
+            "por seguridad, solo se pueden abrir en el teléfono donde se crearon. Vuelve a conectar Telegram y elige tus grupos. " +
+            "Si tienes una copia de seguridad, puedes restaurarla en Ajustes → Copias de seguridad.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { cerrar() }) { Text("Entendido") } })
 }

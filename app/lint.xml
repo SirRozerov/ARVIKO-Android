@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TdApi.java (TDLib, generado y de 5,5 MB) es demasiado grande para lint: no es código de ARVIKO. -->
+<lint>
+    <issue id="LintError">
+        <ignore path="**/tdlib/java/**" />
+    </issue>
+</lint>

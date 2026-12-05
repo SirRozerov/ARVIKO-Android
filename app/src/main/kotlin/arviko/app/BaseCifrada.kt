@@ -1,6 +1,8 @@
 package arviko.app
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -36,13 +38,42 @@ object BaseCifrada {
     private fun prefs(c: Context) = c.getSharedPreferences("seguridad", Context.MODE_PRIVATE)
 
     /** Frase de paso de la base (la clave aleatoria en hexadecimal). La crea la primera vez. */
+    /**
+     * Los datos no se pudieron descifrar y se empezó de cero (se avisa una vez en pantalla).
+     * Pasa si una herramienta de «cambiar de teléfono» copió los archivos: la llave del chip de
+     * seguridad no viaja con ellos.
+     */
+    var reiniciada by androidx.compose.runtime.mutableStateOf(false)
+
     @Synchronized fun frase(c: Context): ByteArray {
-        prefs(c).getString(PREF, null)?.let { return descifrar(it) }
+        prefs(c).getString(PREF, null)?.let { guardada ->
+            runCatching { return descifrar(guardada) }
+            apartarIlegible(c)
+        }
         val k = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val hex = k.joinToString("") { "%02x".format(it) }.toByteArray(Charsets.US_ASCII)
         guardarFrase(c, hex)
         return hex
     }
+
+    /**
+     * No se borra nada: la base que no se puede abrir se aparta con otro nombre (por si la llave
+     * vuelve, p. ej. tras un fallo pasajero del teléfono) y se empieza con una base nueva.
+     */
+    private fun apartarIlegible(c: Context) {
+        val f = c.getDatabasePath("arviko.db")
+        val marca = System.currentTimeMillis()
+        listOf("", "-wal", "-shm", "-journal").forEach { suf ->
+            val a = File(f.path + suf)
+            if (a.exists()) a.renameTo(File(f.parentFile, "arviko-no-legible-$marca.db$suf"))
+        }
+        prefs(c).edit().remove(PREF).putBoolean("reiniciada", true).commit()
+        reiniciada = true
+    }
+
+    /** Ya se mostró el aviso de datos reiniciados. */
+    fun avisoVisto(c: Context) { prefs(c).edit().remove("reiniciada").apply(); reiniciada = false }
+    fun hayAviso(c: Context) = prefs(c).getBoolean("reiniciada", false)
 
     private fun guardarFrase(c: Context, hex: ByteArray) { prefs(c).edit().putString(PREF, cifrar(hex)).commit() }
 

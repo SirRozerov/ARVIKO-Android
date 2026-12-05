@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de notificación: silueta de ARVIKO (la mascota) en un solo color, con el pico de estrella
+     y los ojos huecos. Android lo pinta de un color en la barra de estado: solo cuenta la forma. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="32" android:viewportHeight="32">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M19,3h2v2h2v2h2v3h-10v-3h2v-2h2z
+            M7,10h18v1h2v13h-2v1h-18v-1h-2v-13h2z
+            M10,15h3v4h-3z M19,15h3v4h-3z
+            M8,25h4v3h-4z M20,25h4v3h-4z" />
+</vector>

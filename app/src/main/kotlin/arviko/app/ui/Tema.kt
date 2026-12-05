@@ -68,7 +68,7 @@ private val Claro = lightColorScheme(
     tertiary = Color(0xFFB06A00), onTertiary = Color.White,
     background = Color(0xFFFFF7EE), onBackground = Color(0xFF22264A),
     surface = Color(0xFFFFF7EE), onSurface = Color(0xFF22264A),
-    surfaceVariant = Color(0xFFF2ECFF), onSurfaceVariant = Color(0xFF6E7393),
+    surfaceVariant = Color(0xFFF2ECFF), onSurfaceVariant = Color(0xFF5F6485), // 5,4:1 sobre el fondo claro (mínimo 4,5)
     surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFBF6),
     surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF2ECFF),
     surfaceContainerHighest = Color(0xFFE9E2FB),
@@ -143,3 +143,22 @@ fun TemaArviko(oscuro: Boolean = true, contenido: @Composable () -> Unit) {
         MaterialTheme(colorScheme = if (oscuro) Oscuro else Claro, typography = tipografia(), shapes = Formas, content = contenido)
     }
 }
+
+/**
+ * Pantalla «estrecha» medida en letras: con la letra o el zoom de pantalla muy grandes (personas que
+ * ven poco) cabe poco texto por línea. Entonces las filas se apilan en vez de apretar los textos,
+ * que si no se parten letra a letra. Un móvil normal da unos 400; con letra al máximo, menos de 250. Por debajo de 330 se apila.
+ */
+@Composable
+fun pocoAncho(): Boolean = anchoEnLetras() < 330f
+
+/** Ancho de la ventana en «sp»: dp divididos por la escala de la letra. */
+@Composable
+fun anchoEnLetras(): Float {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val anchoPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    return anchoPx / d.density / d.fontScale
+}
+
+/** Letra máxima de la app: la del sistema (hasta 2×) por la de Ajustes y el modo fácil, sin pasar de 2× salvo que el sistema pida más. */
+fun letraTope(sistema: Float, app: Float): Float = minOf(sistema * app, maxOf(2f, sistema))

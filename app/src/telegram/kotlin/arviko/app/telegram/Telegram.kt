@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 package arviko.app.telegram
 
 import android.content.Context
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,7 +70,8 @@ object Telegram {
     /** Con Telegram conectado no hace falta importar exportaciones JSON. */
     const val ocultarJson = true
     private var cliente by mutableStateOf<ClienteTelegram?>(null)
-    private fun cliente(c: Context) = cliente ?: ClienteTelegram(c.applicationContext).also { cliente = it }
+    // Sincronizado: el cliente se puede crear desde el arranque (en segundo plano) y desde la pantalla a la vez.
+    @Synchronized private fun cliente(c: Context) = cliente ?: ClienteTelegram(c.applicationContext).also { cliente = it }
 
     /** Deslizar para refrescar en Buscar: lee lo nuevo de los grupos (si hay sesión y no se está leyendo ya). */
     fun refrescar(app: ArvikoApp) {
@@ -116,8 +119,9 @@ object Telegram {
         if (prefs.getStringSet("grupos", emptySet()).isNullOrEmpty()) return
         val pendiente = prefs.all.keys.any { it.startsWith("pend_") }
         if (!pendiente && Instant.now().epochSecond - prefs.getLong("ultima", 0L) < 15 * 60) return
-        val tg = cliente(app)
+        // Crear el cliente carga TDLib (una librería grande): fuera del hilo de la pantalla, para no frenar el arranque.
         alcanceApp.launch {
+            val tg = cliente(app)
             val listo = kotlinx.coroutines.withTimeoutOrNull(20_000) {
                 tg.estado.first { it is TdApi.AuthorizationStateReady || it is TdApi.AuthorizationStateWaitPhoneNumber }
             }
@@ -205,8 +209,12 @@ object Telegram {
             leyendo = texto
             ServicioLectura.actualizar(app, texto, porcentaje)
         }
-        kotlinx.coroutines.coroutineScope {
-            grupos.map { g ->
+        // Primera lectura en dos vueltas (decisión del proyecto, 4 dic 2026): primero los 2 últimos días
+        // de TODOS los grupos, para que Buscar sirva enseguida con todos; después, el resto de cada uno.
+        val segundaVuelta = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+        val nuevosDe = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+        suspend fun vuelta(lista: List<ClienteTelegram.GrupoTg>) = kotlinx.coroutines.coroutineScope {
+            lista.map { g ->
                 async {
                     semaforo.acquire()
                     try {
@@ -217,7 +225,7 @@ object Telegram {
                         val pend = arviko.datos.Pendiente.leer(prefs.getString("pend_${g.chatId}", null))
                         var nuevos = 0; var total = 0
                         suspend fun guardar(lote: List<TdApi.Message>) {
-                            total += lote.size; leidos[nombre] = total; mostrar()
+                            total += lote.size; leidos.merge(nombre, lote.size, Int::plus); mostrar()
                             val exportados = lote.filter { it.forwardInfo == null }.mapNotNull { m ->
                                 val t = ClienteTelegram.texto(m).takeIf { it.isNotBlank() } ?: return@mapNotNull null
                                 MensajeExportado(ClienteTelegram.idServidor(m), m.date.toLong(),
@@ -277,41 +285,56 @@ object Telegram {
                             pend != null -> {
                                 // Lectura cortada: primero lo publicado mientras tanto, después lo que faltaba.
                                 leerYGuardar(pend.inicio - 600, 0L, {}) { }
-                                leerTramos(pend.tramos.map { (ar, ab, id) -> Tramo(ar, ab, id, ar) })
+                                val ts = pend.tramos.map { (ar, ab, id) -> Tramo(ar, ab, id, ar) }
+                                if (ts.isNotEmpty()) {
+                                    // El avance sigue donde se quedó (no vuelve a 0 %).
+                                    val total = (pend.inicio - ts.minOf { it.abajo }).coerceAtLeast(1).toFloat()
+                                    val hecho = ((pend.inicio - ts.maxOf { it.arriba }) / total).coerceIn(0f, 0.99f)
+                                    leerTramos(ts, base = hecho, peso = 1f - hecho)
+                                }
                             }
                             ultimaGrupo > 0 && !antiguo -> leerTramos(listOf(Tramo(inicio, maxOf(limite, ultimaGrupo - 600), 0L, inicio)))
                             else -> {
                                 // Primera lectura: solo las últimas 2 semanas (unos minutos); «Leer más antiguo» trae los N días.
                                 @Suppress("NAME_SHADOWING") val limite = if (antiguo) limite else maxOf(limite, inicio - 14 * 86_400L)
-                                // Primera lectura: los últimos 7 días primero (Buscar sirve enseguida) y luego el resto en 2 tramos a la vez.
-                                val semana = maxOf(limite, inicio - 7 * 86_400L)
-                                val medio = (semana + limite) / 2
-                                val idSemana = if (semana > limite) idEn(semana) else 0L
-                                val idMedio = if (idSemana != 0L) idEn(medio) else 0L
-                                val ts = mutableListOf(Tramo(inicio, semana, 0L, inicio))
-                                if (semana > limite) {
-                                    if (idSemana != 0L && idMedio != 0L) { ts += Tramo(semana, medio, idSemana, semana); ts += Tramo(medio, limite, idMedio, medio) }
-                                    else ts[0] = Tramo(inicio, limite, 0L, inicio)
+                                // Primera vuelta: los 2 últimos días. El resto (en 2 tramos, para leerlos a la vez si
+                                // hace falta) queda apuntado y se lee en la segunda vuelta, como una lectura cortada.
+                                val reciente = maxOf(limite, inicio - 2 * 86_400L)
+                                val medio = (reciente + limite) / 2
+                                val idReciente = if (reciente > limite) idEn(reciente) else 0L
+                                val idMedio = if (idReciente != 0L && medio > limite) idEn(medio) else 0L
+                                val resto = when {
+                                    reciente <= limite || idReciente == 0L -> emptyList()
+                                    idMedio != 0L -> listOf(Tramo(reciente, medio, idReciente, reciente), Tramo(medio, limite, idMedio, medio))
+                                    else -> listOf(Tramo(reciente, limite, idReciente, reciente))
                                 }
-                                // El primero solo; los demás, en paralelo.
+                                // Sin punto de partida para el resto: se lee todo seguido en esta vuelta.
+                                val primero = Tramo(inicio, if (resto.isEmpty()) limite else reciente, 0L, inicio)
+                                val ts = listOf(primero) + resto
                                 val total = (inicio - limite).coerceAtLeast(1).toFloat()
-                                leerYGuardar(ts[0].abajo, 0L, { f -> avance[g.chatId] = ((inicio - f) / total).coerceIn(0f, 0.99f); mostrar() }) { lote ->
-                                    ts[0].id = lote.minOf { it.id }; apuntar(ts)
+                                apuntar(ts)
+                                leerYGuardar(primero.abajo, 0L, { f -> avance[g.chatId] = ((inicio - f) / total).coerceIn(0f, 0.99f); mostrar() }) { lote ->
+                                    primero.id = lote.minOf { it.id }; apuntar(ts)
                                 }
-                                if (ts.size > 1) {
-                                    // Ya leído el primer tramo, el pendiente solo guarda los que faltan.
-                                    val hecho = (inicio - semana) / total
-                                    leerTramos(ts.drop(1), base = hecho, peso = 1f - hecho)
+                                if (resto.isNotEmpty()) {
+                                    apuntar(resto)
+                                    avance[g.chatId] = ((inicio - reciente) / total).coerceIn(0f, 0.99f); mostrar()
+                                    segundaVuelta += g.chatId
+                                    nuevosDe.merge(g.chatId, nuevos, Int::plus)
+                                    return@async
                                 }
                             }
                         }
                         prefs.edit().putLong("ultima_${g.chatId}", inicio).remove("pend_${g.chatId}").apply()
                         avance[g.chatId] = 1f; mostrar()
-                        synchronized(resumen) { resumen += "$nombre: $nuevos nuevos" }
+                        val n = nuevosDe.merge(g.chatId, nuevos, Int::plus)
+                        synchronized(resumen) { resumen += "$nombre: $n nuevos" }
                     } finally { semaforo.release() }
                 }
             }.forEach { it.await() }
         }
+        vuelta(grupos)
+        if (segundaVuelta.isNotEmpty()) vuelta(grupos.filter { it.chatId in segundaVuelta })
         runCatching { revisarGuardados(app, tg, grupos) }
         // Una sola vez al final (no en cada lote): repetidos, precios dudosos y antigüedad.
         withContext(Dispatchers.IO) {
@@ -389,10 +412,29 @@ object Telegram {
                     RevisionPeriodica.programar(app, v)
                 }, modifier = Modifier.padding(start = 12.dp))
             }
-            Row(Modifier.padding(top = 8.dp)) {
-                if (Claves.leer(app) != null) TextButton(onClick = { cambiarClaves(app) }) { Text("Cambiar claves") }
+            // Con la clave de ARVIKO casi nadie necesita sus propias claves: va en «Opciones avanzadas»
+            // para que nadie se desconecte sin querer.
+            val oficial = arviko.app.telegram.oficial.ClaveOficial.incluida
+            var avanzadas by remember { mutableStateOf(false) }
+            var confirmarPropias by remember { mutableStateOf(false) }
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 8.dp)) {
                 if (conectado) TextButton(onClick = { confirmar = true }) { Text("Cerrar sesión", color = c.error) }
+                when {
+                    !oficial -> if (Claves.leer(app) != null) TextButton(onClick = { cambiarClaves(app) }) { Text("Cambiar claves") }
+                    !avanzadas -> TextButton(onClick = { avanzadas = true }) { Text("Opciones avanzadas") }
+                    Claves.propias(app) != null -> TextButton(onClick = { cambiarClaves(app) }) { Text("Cambiar mis claves") }
+                    else -> TextButton(onClick = { confirmarPropias = true }) { Text("Usar mis propias claves") }
+                }
             }
+            if (confirmarPropias) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmarPropias = false },
+                title = { Text("¿Usar tus propias claves?") },
+                text = { Text("Solo hace falta si la clave de ARVIKO deja de funcionar. Tendrás que crear tus claves en la página de Telegram y quizás volver a entrar con tu número.") },
+                confirmButton = { TextButton(onClick = {
+                    confirmarPropias = false
+                    arviko.app.telegram.oficial.ClaveOficial.desactivar(app)
+                    cambiarClaves(app)
+                }) { Text("Sí, usar las mías") } },
+                dismissButton = { TextButton(onClick = { confirmarPropias = false }) { Text("Cancelar") } })
         }
         if (confirmar) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmar = false },
             title = { Text("¿Cerrar la sesión de Telegram?") },
@@ -409,6 +451,9 @@ object Telegram {
         val tg = cliente(app)
         val estado by tg.estado.collectAsState()
         val faltanClaves by tg.faltanClaves.collectAsState()
+        val oficialRechazada by tg.oficialRechazada.collectAsState()
+        // Plan B: Telegram rechazó la clave de ARVIKO. Se cierra esta conexión y el asistente pide la propia.
+        LaunchedEffect(oficialRechazada) { if (oficialRechazada) cambiarClaves(app) }
         val alcance = rememberCoroutineScope()
         val c = MaterialTheme.colorScheme
         var entrada by remember { mutableStateOf("") }
@@ -434,7 +479,7 @@ object Telegram {
             trabajando = false
         }
 
-        Card(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(20.dp),
+        Card(Modifier.fillMaxWidth().then(if (arviko.app.ui.Animaciones.reducir) Modifier else Modifier.animateContentSize()), shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = c.surfaceContainer)) {
             Column(Modifier.padding(18.dp)) {
                 // Cabecera con el estado de la conexión.
@@ -451,30 +496,48 @@ object Telegram {
                 }
                 Spacer(Modifier.height(12.dp))
 
+                val enEntrada = estado is TdApi.AuthorizationStateWaitPhoneNumber || estado is TdApi.AuthorizationStateWaitCode ||
+                    estado is TdApi.AuthorizationStateWaitPassword
+                // «¡Listo!» solo justo después de entrar (no cada vez que se abre la pantalla).
+                var vioEntrada by remember { mutableStateOf(false) }
+                if (enEntrada) vioEntrada = true
+                // Al cambiar de paso, la pantalla baja sola hasta el campo activo.
+                val traer = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                LaunchedEffect(estado?.constructor, error) {
+                    if (enEntrada || vioEntrada) { kotlinx.coroutines.delay(200); traer.bringIntoView() }
+                }
+                Column(Modifier.fillMaxWidth().bringIntoViewRequester(traer)) {
                 when (val e = estado) {
                     null, is TdApi.AuthorizationStateWaitTdlibParameters ->
-                        if (faltanClaves) AsistenteClaves(app) { tg.clavesListas() } else Cargando("Preparando la conexión…")
+                        if (faltanClaves) {
+                            if (arviko.app.telegram.oficial.ClaveOficial.incluida) AvisoPlanB(app)
+                            AsistenteClaves.Mostrar(app) { tg.clavesListas() }
+                        } else Cargando("Preparando la conexión…")
                     is TdApi.AuthorizationStateWaitPhoneNumber -> {
                         Pasos(1)
+                        GuiaEntrada(error, arviko.app.ui.Escena.SALUDO, "Escribe tu número. Te enviaré un código a tu app de Telegram.")
                         var pais by remember { mutableStateOf(Paises.porDefecto) }
                         Paso("Tu número de teléfono", "Sin el prefijo: ya va delante (toca la bandera para cambiar de país).", entrada, { entrada = it },
                             KeyboardType.Phone, trabajando, "Recibir código", delante = { SelectorPais(pais) { pais = it } }) {
                             intentar { tg.enviarTelefono(Paises.numeroCompleto(pais, entrada)) }
                         }
-                        if (Claves.leer(app) != null && error != null) TextButton(onClick = { cambiarClaves(app); error = null }) { Text("Cambiar claves de Telegram") }
+                        if (Claves.propias(app) != null && error != null) TextButton(onClick = { cambiarClaves(app); error = null }) { Text("Cambiar claves de Telegram") }
                     }
                     is TdApi.AuthorizationStateWaitCode -> {
                         Pasos(2)
+                        GuiaEntrada(error, arviko.app.ui.Escena.BUSCAR, "¡Ya te envié el código a Telegram! Míralo en tu app de Telegram y escríbelo aquí.")
                         Paso("Código de Telegram", "Te llegó en la app de Telegram o por SMS.", entrada, { entrada = it },
                             KeyboardType.Number, trabajando, "Entrar") { intentar { tg.enviarCodigo(entrada.trim()) } }
                     }
                     is TdApi.AuthorizationStateWaitPassword -> {
                         Pasos(3)
+                        GuiaEntrada(error, arviko.app.ui.Escena.CANDADO, "Tu cuenta tiene contraseña en dos pasos. Escribe la que pusiste en Telegram (no es el código).")
                         Paso("Contraseña en dos pasos", "La que pusiste en Telegram para proteger tu cuenta.", entrada, { entrada = it },
                             KeyboardType.Password, trabajando, "Entrar", oculto = true) { intentar { tg.enviarContrasena(entrada) } }
                     }
                     is TdApi.AuthorizationStateReady -> {
                         LaunchedEffect(Unit) { if (grupos.isEmpty()) intentar { grupos = tg.grupos() } }
+                        if (vioEntrada) GuiaEntrada(null, arviko.app.ui.Escena.BAILE, "¡Listo! Ya estás dentro. Ahora elige tus grupos.")
                         Text("Elige los grupos de los que quieres ver ofertas.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                         if (grupos.isEmpty() && trabajando) Cargando("Buscando tus grupos…")
                         var filtro by remember { mutableStateOf("") }
@@ -489,15 +552,19 @@ object Telegram {
                                 placeholder = { Text("Buscar grupo") }, leadingIcon = { Icon(Iconos.Buscar, null, Modifier.size(18.dp)) },
                                 shape = RoundedCornerShape(14.dp))
                         }
-                        if (grupos.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // FlowRow: con letra muy grande «Todos» y «Ninguno» bajan de línea en vez de partir el texto.
+                        if (grupos.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                             Text("${elegidos.count { id -> grupos.any { it.chatId == id } }} de ${grupos.size} elegidos",
-                                style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { guardarElegidos(elegidos + visibles.map { it.chatId }) }) { Text("Todos") }
-                            TextButton(onClick = { guardarElegidos(elegidos - visibles.map { it.chatId }.toSet()) }) { Text("Ninguno") }
+                                style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                            Row {
+                                TextButton(onClick = { guardarElegidos(elegidos + visibles.map { it.chatId }) }) { Text("Todos") }
+                                TextButton(onClick = { guardarElegidos(elegidos - visibles.map { it.chatId }.toSet()) }) { Text("Ninguno") }
+                            }
                         }
                         // Caja de altura fija (unos 5 grupos) con su propio desplazamiento: con 30 grupos no se alarga la pantalla.
                         Surface(color = c.surfaceContainerLow, shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 330.dp)) {
+                            modifier = Modifier.fillMaxWidth().heightIn(max = if (arviko.app.ui.pocoAncho()) 480.dp else 330.dp)) {
                             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(8.dp)) {
                                 val (compraventa, otros) = visibles.partition { ClienteTelegram.esCompraventa(it.nombre) }
                                 listOf("Compraventa" to compraventa, "Otros grupos" to otros).filter { it.second.isNotEmpty() }.forEach { (titulo, lista) ->
@@ -557,7 +624,9 @@ object Telegram {
                     else -> Text("Telegram pide un paso de inicio de sesión que ARVIKO aún no admite. Cierra la sesión e inténtalo con tu número.",
                         style = MaterialTheme.typography.bodySmall)
                 }
-                error?.let {
+                }
+                // En los pasos de entrada el error lo dice ARVIKO junto al campo (GuiaEntrada).
+                if (!enEntrada) error?.let {
                     Surface(color = c.errorContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             arviko.app.ui.Mascota(arviko.app.ui.Escena.SORPRESA, 48.dp, Modifier.padding(start = 6.dp))
@@ -592,176 +661,19 @@ object Telegram {
     }
 
     /**
-     * Asistente para que cada persona ponga SUS claves de Telegram: la página de Telegram se abre
-     * dentro de la app y las claves se pegan de una vez. Telegram no deja crearlas desde otra app:
-     * ese paso lo hace la persona (unos 2 minutos).
+     * ARVIKO junto al paso activo de la entrada a Telegram: dice qué hacer o, si algo falló, el error.
+     * Va encima del campo, sin taparlo. El código y la contraseña nunca se guardan: solo viven en el campo.
      */
     @Composable
-    private fun AsistenteClaves(app: ArvikoApp, alGuardar: () -> Unit) {
-        appRef = app.applicationContext
+    internal fun GuiaEntrada(error: String?, escena: arviko.app.ui.Escena, texto: String) {
         val c = MaterialTheme.colorScheme
-        val portapapeles = androidx.compose.ui.platform.LocalClipboardManager.current
-        var verWeb by remember { mutableStateOf(false) }
-        var id by remember { mutableStateOf("") }
-        var hash by remember { mutableStateOf("") }
-        var aviso by remember { mutableStateOf<String?>(null) }
-        // Códigos encontrados al volver de la página: se ofrecen con un solo botón.
-        var listos by remember { mutableStateOf<Claves.Par?>(null) }
-        // Lee el portapapeles solo tras un gesto (botón «Pegar») o al volver de la página de Telegram.
-        fun pegar(): Boolean {
-            // Todo lo que haya en el portapapeles (texto y, si la página copió en HTML, su texto plano).
-            val texto = runCatching {
-                val cm = app.getSystemService(android.content.ClipboardManager::class.java)
-                val clip = cm.primaryClip
-                (0 until (clip?.itemCount ?: 0)).joinToString("\n") { clip!!.getItemAt(it).coerceToText(app)?.toString().orEmpty() }
-            }.getOrNull().orEmpty().ifBlank { portapapeles.getText()?.text.orEmpty() }
-            val c = arviko.datos.CodigosTelegram.detectar(texto)
-            c.apiId?.let { id = it.toString() }
-            c.apiHash?.let { hash = it }
-            val par = Claves.validas(id, hash)
-            listos = par
-            aviso = when {
-                par != null -> null
-                c.apiId == null && c.apiHash == null -> "No encontré códigos en lo copiado. En la página de Telegram mantén pulsado el número del «App api_id», cópialo y vuelve; luego haz lo mismo con el «App api_hash»."
-                id.isEmpty() -> "Ya tengo el api_hash. Copia también el «App api_id» y vuelve."
-                hash.isEmpty() -> "Ya tengo el api_id. Copia también el «App api_hash» y vuelve."
-                else -> "Revisa los códigos: alguno no tiene el formato correcto."
-            }
-            return par != null
-        }
-        fun usar(par: Claves.Par) {
-            Claves.guardar(app, par)
-            runCatching {
-                val cm = app.getSystemService(android.content.ClipboardManager::class.java)
-                if (android.os.Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip() else cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
-            }
-            android.webkit.CookieManager.getInstance().removeAllCookies(null)
-            alGuardar()
-        }
-        Text("Conecta tu cuenta", style = MaterialTheme.typography.titleSmall)
-        Text("ARVIKO usa tus propias claves de Telegram: no lleva las de nadie y solo lee los grupos que elijas.",
-            style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
-        val pasos = listOf(
-            "Entra en la página de Telegram" to "Toca el botón de abajo, pon tu número y pide el código UNA sola vez: llega por Telegram. Si sale «too many tries», espera unas horas (hasta 24 h).",
-            "Crea la app" to "Entra en «API development tools». En «App title» pon ARVIKO Shop y en «Short name» arvikoshop. Plataforma: Android. Deja la URL vacía y toca «Create application».",
-            "Copia las claves" to "Copia el «App api_id» y el «App api_hash» (o selecciona los dos juntos) y vuelve aquí.",
-        )
-        pasos.forEachIndexed { i, (t, d) ->
-            Row(Modifier.padding(bottom = 10.dp)) {
-                Box(Modifier.size(26.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
-                    Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = c.onPrimaryContainer)
-                }
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text(t, style = MaterialTheme.typography.bodyLarge)
-                    Text(d, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                }
-            }
-        }
-        Button(onClick = { verWeb = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-            Text("Abrir la página de Telegram aquí")
-        }
-        androidx.compose.material3.OutlinedButton(onClick = { pegar() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp),
-            shape = RoundedCornerShape(16.dp)) { Text("Pegar las claves copiadas") }
-        aviso?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.secondary, modifier = Modifier.padding(top = 8.dp)) }
-        // Justo debajo del botón, para que se vea al pegar (antes salía arriba, fuera de la pantalla).
-        listos?.let { par ->
-            Surface(color = c.secondaryContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Encontré tus códigos", style = MaterialTheme.typography.titleSmall, color = c.onSecondaryContainer)
-                    Text("api_id ${par.apiId} · api_hash ${par.apiHash.take(4)}…${par.apiHash.takeLast(4)}",
-                        style = MaterialTheme.typography.bodySmall, color = c.onSecondaryContainer)
-                    Button(onClick = { usar(par) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp),
-                        shape = RoundedCornerShape(14.dp)) { Text("Usar estos códigos") }
-                }
-            }
-        }
-
-        OutlinedTextField(id, { id = it.filter(Char::isDigit) }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("api_id") },
-            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
-        OutlinedTextField(hash, { hash = it.trim() }, Modifier.fillMaxWidth().padding(top = 6.dp), label = { Text("api_hash") },
-            singleLine = true, shape = RoundedCornerShape(14.dp),
-            supportingText = { Text("32 letras y números. Se guarda cifrado en este teléfono.") })
-        val par = Claves.validas(id, hash)
-        // Por qué no se puede guardar todavía.
-        if (par == null && (id.isNotEmpty() || hash.isNotEmpty())) Text(when {
-            id.isEmpty() -> "Falta el api_id."
-            hash.isEmpty() -> "Falta el api_hash."
-            Claves.validas(id, "0".repeat(32)) == null -> "El api_id debe tener de 5 a 10 números."
-            else -> "El api_hash debe tener 32 letras y números (te faltan ${maxOf(0, 32 - hash.length)})."
-        }, style = MaterialTheme.typography.bodySmall, color = c.error, modifier = Modifier.padding(top = 4.dp))
-        Button(enabled = par != null, onClick = {
-            // Guarda cifrado, vacía el portapapeles y borra la sesión de la página (auditoría, D-1).
-            usar(par!!)
-        }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp), shape = RoundedCornerShape(16.dp)) {
-            Text("Guardar y seguir")
-        }
-        if (verWeb) PaginaTelegram(alCerrar = { verWeb = false; pegar() }, alCopiarNombre = { portapapeles.setText(androidx.compose.ui.text.AnnotatedString("ARVIKO")) })
-    }
-
-    /** my.telegram.org dentro de la app, a pantalla completa. Solo navega por esa página. */
-    @Composable
-    private fun PaginaTelegram(alCerrar: () -> Unit, alCopiarNombre: () -> Unit) {
-        val c = MaterialTheme.colorScheme
-        androidx.compose.ui.window.Dialog(onDismissRequest = alCerrar,
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxWidth().fillMaxHeight(), color = c.surface) {
-                Column {
-                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.IconButton(onClick = alCerrar) { Icon(Iconos.Cerrar, "Volver a ARVIKO") }
-                        Text("Copia las claves y vuelve", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-
-                    }
-                    // ARVIKO te guía por pasos encima de la página (no lee ni escribe en ella).
-                    GuiaClaves(alCopiar = { t -> runCatching {
-                        app().getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("ARVIKO", t)) } })
-                    androidx.compose.ui.viewinterop.AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { ctx ->
-                        android.webkit.WebView(ctx).apply {
-                            settings.javaScriptEnabled = true // la página de Telegram lo necesita para entrar
-                            settings.domStorageEnabled = true
-                            settings.allowFileAccess = false
-                            settings.allowContentAccess = false
-                            webViewClient = object : android.webkit.WebViewClient() {
-                                override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean =
-                                    !(r.url.scheme == "https" && r.url.host == "my.telegram.org")
-                            }
-                            loadUrl("https://my.telegram.org/auth?to=apps")
-                        }
-                    })
-                }
-            }
-        }
-    }
-
-    private var appRef: Context? = null
-    private fun app(): Context = appRef!!
-
-    /** Pasos para my.telegram.org con ARVIKO: qué poner en cada campo, con botón para copiarlo. */
-    @Composable
-    private fun GuiaClaves(alCopiar: (String) -> Unit) {
-        val c = MaterialTheme.colorScheme
-        var paso by remember { mutableStateOf(0) }
-        val pasos = listOf(
-            Triple("Escribe tu número con el prefijo (+53…) y toca «Next». Pide el código UNA vez: te llega a Telegram.", null, null),
-            Triple("Escribe el código que te llegó y toca «Sign In». Luego toca «API development tools».", null, null),
-            Triple("En «App title» pon ARVIKO Shop. En «Short name» pon arvikoshop.", "ARVIKO Shop", "arvikoshop"),
-            Triple("En «Platform» elige Android. Deja «URL» vacío y toca «Create application».", null, null),
-            Triple("Verás «App api_id» y «App api_hash». Mantén pulsado cada uno, cópialo y toca la X de arriba para volver.", null, null),
-        )
-        Surface(color = c.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        val fallo = error != null
+        Surface(color = if (fallo) c.errorContainer else c.secondaryContainer, shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                arviko.app.ui.Mascota(if (paso == pasos.lastIndex) arviko.app.ui.Escena.SORPRESA else arviko.app.ui.Escena.BUSCAR, 56.dp)
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text("Paso ${paso + 1} de ${pasos.size}", style = MaterialTheme.typography.labelMedium, color = c.onSecondaryContainer)
-                    Text(pasos[paso].first, style = MaterialTheme.typography.bodySmall, color = c.onSecondaryContainer)
-                    Row {
-                        pasos[paso].second?.let { v -> TextButton(onClick = { alCopiar(v) }) { Text("Copiar «$v»") } }
-                        pasos[paso].third?.let { v -> TextButton(onClick = { alCopiar(v) }) { Text("Copiar «$v»") } }
-                    }
-                    Row {
-                        if (paso > 0) TextButton(onClick = { paso-- }) { Text("Atrás") }
-                        if (paso < pasos.lastIndex) TextButton(onClick = { paso++ }) { Text("Siguiente") }
-                    }
-                }
+                arviko.app.ui.Mascota(if (fallo) arviko.app.ui.Escena.SORPRESA else escena, 52.dp)
+                Text(error ?: texto, style = MaterialTheme.typography.bodyMedium,
+                    color = if (fallo) c.onErrorContainer else c.onSecondaryContainer, modifier = Modifier.weight(1f).padding(start = 10.dp))
             }
         }
     }
@@ -836,6 +748,26 @@ object Telegram {
         }
     }
 
+    /**
+     * Plan B (capa 5): la clave de ARVIKO no se puede usar (Telegram la rechazó o el APK no es el
+     * original). Se explica con calma y el asistente guía para poner la clave propia.
+     */
+    @Composable
+    private fun AvisoPlanB(app: ArvikoApp) {
+        val c = MaterialTheme.colorScheme
+        val motivo = if (!arviko.app.telegram.oficial.ClaveOficial.firmaOriginal(app))
+            "Esta copia de ARVIKO no es la original (no viene de la página oficial), así que no puede usar la clave de ARVIKO."
+        else "Telegram no está aceptando ahora la clave de ARVIKO. Saldrá una versión nueva con otra; mientras tanto, puedes usar la tuya."
+        Surface(color = c.secondaryContainer, contentColor = c.onSecondaryContainer, shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                arviko.app.ui.Mascota(arviko.app.ui.Escena.PENSAR, 48.dp)
+                Text("$motivo Con tus propias claves todo sigue igual; ARVIKO te guía paso a paso.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 10.dp))
+            }
+        }
+    }
+
     /** Un grupo como fila seleccionable: fondo y marca cuando está elegido. */
     @Composable
     private fun FilaGrupo(g: ClienteTelegram.GrupoTg, elegido: Boolean, alCambiar: (Boolean) -> Unit) {
@@ -844,11 +776,13 @@ object Telegram {
         Surface(color = fondo, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { alCambiar(!elegido) }) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(arviko.app.ui.grupoCorto(g.nombre), style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+                    Text(arviko.app.ui.grupoCorto(g.nombre), style = MaterialTheme.typography.bodyLarge, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         color = if (elegido) c.onPrimaryContainer else c.onSurface)
                     if (g.archivado) Text("En chats archivados", style = MaterialTheme.typography.labelSmall,
                         color = if (elegido) c.onPrimaryContainer.copy(alpha = 0.8f) else c.onSurfaceVariant)
                 }
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(24.dp).clip(CircleShape).background(if (elegido) c.primary else Color.Transparent), contentAlignment = Alignment.Center) {
                     if (elegido) Icon(Iconos.Hecho, null, Modifier.size(16.dp), tint = c.onPrimary)
                     else Box(Modifier.size(22.dp).clip(CircleShape).background(c.outlineVariant))

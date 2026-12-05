@@ -40,9 +40,9 @@ class RepositorioTendencias(private val db: ArvikoDatabase) {
         val DIVISAS = listOf("USD" to "dolar (usd)", "EUR" to "euro", "MLC" to "mlc")
     }
 
-    suspend fun tasasHoy(ciudad: String?, hoy: LocalDate): List<TasaDivisa> {
+    suspend fun tasasHoy(ciudad: String?, hoy: LocalDate): List<TasaDivisa> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val desde = hoy.minusDays(14).toEpochDay()
-        return DIVISAS.map { (divisa, canonico) ->
+        DIVISAS.map { (divisa, canonico) ->
             val filas = dao.preciosParaTendencia(canonico, desde, ciudad).filter { it.moneda == null || it.moneda == "CUP" }
             fun puntos(tipo: String) = filas.filter { it.tipo == tipo }.map { PuntoPrecio(it.dia, it.precioCentimos!! / 100.0, it.huella) }
             val (v, vAntes) = Tasas.hoyYAntes(puntos("VENTA"), hoy.toEpochDay())
@@ -52,7 +52,7 @@ class RepositorioTendencias(private val db: ArvikoDatabase) {
     }
 
     /** Serie de los últimos [dias] días. Las divisas, en CUP por unidad de lo que se vende. */
-    suspend fun serie(canonico: String, ciudad: String?, hoy: LocalDate, dias: Int = 7, tipo: String = "VENTA"): SerieProducto {
+    suspend fun serie(canonico: String, ciudad: String?, hoy: LocalDate, dias: Int = 7, tipo: String = "VENTA"): SerieProducto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val fin = hoy.toEpochDay()
         val desde = fin - dias + 1
         val filas = dao.preciosParaTendencia(canonico, fin - maxOf(dias, 14) + 1, ciudad)
@@ -66,7 +66,7 @@ class RepositorioTendencias(private val db: ArvikoDatabase) {
         }
         fun semana(hasta: Long) = Tasas.limpiar(puntos.filter { it.dia in (hasta - 6)..hasta })
             .takeIf { it.size >= arviko.motor.tendencias.Comparables.MINIMO_ANUNCIOS_SEMANA }?.let(Tasas::mediana)
-        return SerieProducto(
+        SerieProducto(
             producto = canonico,
             unidad = if (unidad != null) "CUP por ${unidad}" else "CUP",
             puntos = Tasas.serie(puntos, desde, fin),
@@ -77,11 +77,11 @@ class RepositorioTendencias(private val db: ArvikoDatabase) {
     }
 
     /** Productos con más anuncios en los últimos 14 días, con su cambio de esta semana frente a la anterior. */
-    suspend fun cambiosSemana(ciudad: String?, hoy: LocalDate, cuantos: Int = 25): List<CambioProducto> {
+    suspend fun cambiosSemana(ciudad: String?, hoy: LocalDate, cuantos: Int = 25): List<CambioProducto> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         // Solo productos comparables (sin marcas ni calidades que mezclen precios): Comparables.
         val frecuentes = dao.productosFrecuentes(hoy.minusDays(13).toEpochDay(), ciudad, cuantos, arviko.motor.tendencias.Comparables.CATEGORIAS)
             .filter { it.producto !in arviko.motor.tendencias.Comparables.EXCLUIDOS }
-        return frecuentes.mapNotNull { p ->
+        frecuentes.mapNotNull { p ->
             val s = serie(p.producto, ciudad, hoy)
             val c = Tasas.cambio(s.semanaAnterior, s.semanaActual) ?: return@mapNotNull null
             CambioProducto(p.producto, s.unidad, s.semanaActual!!, s.semanaAnterior!!, c, p.anuncios)

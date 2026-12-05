@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/img/arviko-proyecto.png" width="120" alt="Proyecto ARVIKO">
-&nbsp;&nbsp;
-<img src="docs/img/logo.png" width="120" alt="Logo de ARVIKO Shop">
+<img src="docs/img/arviko-proyecto.png" width="180" alt="Logo del proyecto ARVIKO: la mascota en órbita">
 
 # ARVIKO Shop
 
@@ -10,31 +8,39 @@
 
 **Las ofertas de tus grupos de Telegram, ordenadas y comparadas en tu teléfono.**
 
-![Licencia GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-1BFBFD?style=flat-square&labelColor=01020B)
-![Android 7+](https://img.shields.io/badge/Android-7%2B-3D8BFF?style=flat-square&labelColor=01020B)
-![Sin anuncios](https://img.shields.io/badge/sin%20anuncios%20ni%20rastreo-✔-1BFBFD?style=flat-square&labelColor=01020B)
-![Versión de prueba](https://img.shields.io/badge/estado-beta-FFC94D?style=flat-square&labelColor=01020B)
+[![Última versión](https://img.shields.io/github/v/release/SirRozerov/ARVIKO-Android?include_prereleases&label=versi%C3%B3n&style=flat-square&color=1BFBFD&labelColor=01020B)](../../releases/latest)
+[![Descargas](https://img.shields.io/github/downloads/SirRozerov/ARVIKO-Android/total?label=descargas&style=flat-square&color=3D8BFF&labelColor=01020B)](../../releases)
+[![Licencia GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-1BFBFD?style=flat-square&labelColor=01020B)](LICENSE)
+![Android 7+](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=01020B)
+![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white&labelColor=01020B)
 
-[Descargar](../../releases) · [Cómo empezar](#cómo-empezar) · [Privacidad](#privacidad) · [Preguntas](#preguntas-frecuentes)
+[Descargas](../../releases/latest) · [Funciones](#qué-hace) · [Capturas](#capturas) · [Privacidad](#privacidad) · [Primeros pasos](#cómo-empezar) · [Preguntas frecuentes](#preguntas-frecuentes)
+
+<br>
+
+[![Descargar el APK](https://img.shields.io/badge/Descargar%20el%20APK-%E2%86%93-1BFBFD?style=for-the-badge&labelColor=0A6CFF)](../../releases/latest)
 
 </div>
 
 ---
-
-> ARVIKO Shop usa la API de Telegram y forma parte del ecosistema de Telegram, pero es una app independiente: no es de Telegram ni está afiliada ni respaldada por Telegram.
 
 ARVIKO lee los **grupos de compraventa de Telegram** que tú elijas y convierte sus anuncios
 en una lista que se puede buscar: «pollo hasta 1000 la libra», «arroz», «dólar». Te dice dónde
 está más barato, cuánto cuesta por libra o por kilo y cómo se mueven los precios. **Todo pasa en
 tu teléfono**: sin servidor, sin cuentas, sin publicidad.
 
+> [!NOTE]
+> ARVIKO Shop usa la API de Telegram, pero es una app independiente: no es de Telegram ni está afiliada ni respaldada por Telegram.
+
+## Capturas
+
 <div align="center">
 <img src="docs/img/vista-buscar.svg" width="200" alt="Buscar: ofertas de pollo ordenadas por precio">
-<img src="docs/img/vista-detalle.svg" width="200" alt="Detalle de una oferta con su historial de precio">
 <img src="docs/img/vista-tendencias.svg" width="200" alt="Tendencias: tasa de hoy y precios de la semana">
 <img src="docs/img/vista-lista.svg" width="200" alt="Lista de la compra con el total estimado">
+<img src="docs/img/vista-ajustes.svg" width="200" alt="Ajustes: reducir animaciones y aviso de versiones nuevas">
 
-<sub>Vistas de ejemplo con datos inventados.</sub>
+<sub>Buscar · Tendencias · Lista de la compra · Ajustes. <b>Imágenes ilustrativas</b> del diseño actual, con datos inventados.</sub>
 </div>
 
 ## Conoce a ARVIKO
@@ -103,7 +109,7 @@ publicó ni sus teléfonos.
 </tr>
 </table>
 
-También entiende los anuncios informales («Huevos x 30 a 2700», «domicilio gratis a partir de
+También entiende los anuncios informales («Huevos x 30 a 2700», «domicilio incluido a partir de
 2»), muestra el domicilio y la forma de pago, separa por ciudades y avisa de los medicamentos y
 de los precios sospechosos.
 
@@ -124,7 +130,7 @@ de los precios sospechosos.
 - **Solo lectura.** ARVIKO no envía mensajes, no marca nada como leído y no lee chats privados ni canales.
 - **Sin datos de personas.** No guarda quién publica; borra teléfonos, menciones, correos y enlaces.
 - **Sin rastreo.** Sin anuncios, sin analítica, sin inteligencia artificial sobre tus mensajes.
-- **Internet**, solo para Telegram y, si pulsas «Buscar actualizaciones», una consulta a GitHub.
+- **Internet**, solo para Telegram y para GitHub: al pulsar «Buscar actualizaciones» y una consulta diaria de versión nueva (se apaga en Ajustes → Acerca de). Sin datos tuyos.
 
 Detalles en el [aviso de privacidad](docs/AVISO_PRIVACIDAD.md).
 
@@ -169,6 +175,12 @@ Novedades del proyecto ARVIKO:
 
 - 📷 Instagram: [@arviko.app](https://www.instagram.com/arviko.app)
 - 💬 Canal de WhatsApp: [ARVIKO](https://whatsapp.com/channel/0029Vb9UwaRF6sn1kFGo6n2e)
+
+## Aviso sobre Telegram
+
+ARVIKO Shop se conecta con la API oficial de Telegram (con la biblioteca TDLib) solo para **leer** los
+grupos que eliges. No es una app de Telegram ni está afiliada, patrocinada ni respaldada por Telegram,
+y no usa su nombre ni su logo como marca. Para usarla necesitas tu propia cuenta de Telegram.
 
 ## Licencia
 

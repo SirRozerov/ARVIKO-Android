@@ -1,6 +1,7 @@
 package arviko.app.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +18,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -46,27 +53,53 @@ fun Etiqueta(texto: String, icono: ImageVector?, fondo: Color, color: Color) {
 
 /** Título de pantalla con subtítulo opcional. */
 @Composable
-fun Encabezado(titulo: String, modifier: Modifier = Modifier, subtitulo: String? = null, escena: Escena? = null) {
+fun Encabezado(titulo: String, modifier: Modifier = Modifier, subtitulo: String? = null, escena: Escena? = null, ayuda: Ayuda? = null) {
     Row(modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(titulo, style = MaterialTheme.typography.headlineMedium)
+            // heading(): TalkBack puede saltar de título en título.
+            Text(titulo, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
             if (subtitulo != null) Text(subtitulo, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Guía corta de la pantalla, contada por ARVIKO.
+            if (ayuda != null) BotonComoFunciona(ayuda, Modifier.padding(top = 2.dp))
         }
         // ARVIKO acompaña cada pantalla (Lista, Tendencias…).
-        if (escena != null) Mascota(escena, 64.dp)
+        if (escena != null) MascotaCabecera(escena, if (pocoAncho()) 48.dp else 64.dp)
     }
+}
+
+/**
+ * ARVIKO en la cabecera: entra con un saltito al abrir la pantalla y, si lo tocas, saluda un momento.
+ * Con «Reducir animaciones» (o sin animaciones en Android) aparece quieto y sin saltos.
+ */
+@Composable
+fun MascotaCabecera(escena: Escena, tamano: Dp) {
+    val quieta = sinAnimaciones()
+    var saludando by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val entrada = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (quieta) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!quieta) entrada.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 260f))
+    }
+    androidx.compose.runtime.LaunchedEffect(saludando) { if (saludando) { kotlinx.coroutines.delay(2_000); saludando = false } }
+    Mascota(if (saludando && !quieta) Escena.SALUDO else escena, tamano,
+        Modifier.graphicsLayer {
+            val e = entrada.value
+            translationY = (1f - e) * 24.dp.toPx()
+            alpha = e.coerceIn(0f, 1f)
+            scaleX = 0.85f + 0.15f * e; scaleY = scaleX
+        }.clickable(onClickLabel = "Saludar a ARVIKO") { saludando = true })
 }
 
 /** Tarjeta de bloque con icono y título (Importar, Ajustes). */
 @Composable
 fun Bloque(titulo: String, icono: ImageVector?, modifier: Modifier = Modifier, contenido: @Composable () -> Unit) {
-    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+    // animateContentSize: al abrir o cerrar algo dentro, la tarjeta crece y encoge suave.
+    Card(modifier.fillMaxWidth().then(if (Animaciones.reducir) Modifier else Modifier.animateContentSize()), shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(bottom = 8.dp)) {
                 if (icono != null) Icon(icono, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
-                Text(titulo, style = MaterialTheme.typography.titleMedium)
+                Text(titulo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
             contenido()
         }

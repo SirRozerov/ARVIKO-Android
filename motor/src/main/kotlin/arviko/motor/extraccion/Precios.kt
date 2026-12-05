@@ -84,9 +84,10 @@ object Precios {
 
     /**
      * Precios por mayor que siguen a un precio suelto: «por caja $2400», «por saco de 12 $1950»,
-     * «más de tres sacos $1900». Se descartan solo si queda otro precio: manda el de una unidad.
+     * «más de tres sacos $1900», «malta 240 o caja 5600». Se descartan solo si queda otro precio:
+     * manda el de una unidad.
      */
-    private val patronMayor = Regex("\\b(?:por|x|la|el)\\s+(?:caja|cajas|saco|sacos|bulto|bultos|paca|pacas|mayor|mayoreo|cantidad)\\b[^\\n]{0,20}?\\$?\\s?\\d[\\d.,]*(?:\\s*c/u)?" +
+    private val patronMayor = Regex("\\b(?:por|x|la|el|o|y|en)\\s+(?:caja|cajas|saco|sacos|bulto|bultos|paca|pacas|mayor|mayoreo|cantidad)\\b[^\\n]{0,20}?\\$?\\s?\\d[\\d.,]*(?:\\s*c/u)?" +
         "|\\bmas de (?:\\d+|dos|tres|cuatro|cinco|seis|diez)\\s+[a-z]*\\s*\\$?\\s?\\d[\\d.,]*")
 
     fun tramosRecargo(texto: String): List<Tramo> =

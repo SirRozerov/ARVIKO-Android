@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Solo HTTPS y solo con los certificados del sistema (no los que instale el usuario). La app
-     únicamente se conecta a api.github.com al pulsar «Buscar actualizaciones». -->
+<!-- Solo HTTPS y solo con los certificados del sistema (no los que instale el usuario). Además de
+     Telegram, la app solo se conecta a api.github.com: al pulsar «Buscar actualizaciones» y una vez
+     al día si está encendido «Avisarme de versiones nuevas» (Ajustes → Acerca de); y a GitHub para
+     descargar el APK si la persona pulsa «Actualizar ahora». -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>

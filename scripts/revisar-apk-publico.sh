@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Revisa que un APK se pueda publicar en el repositorio PÚBLICO: que no lleve las claves de Telegram
-# (api_hash ni api_id), el token del bot, rutas de este equipo ni correos personales.
+# Revisa que un APK se pueda publicar en el repositorio PÚBLICO: que no lleve tus claves personales de
+# Telegram (api_hash ni api_id), el token del bot, la clave oficial en claro, rutas ni correos personales.
 # No muestra ningún secreto: solo dice qué falló. Sale con error si encuentra algo.
 #
 # Uso: ./scripts/revisar-apk-publico.sh ruta/al.apk
@@ -24,6 +24,13 @@ n=int(sys.argv[1]); b=struct.pack("<i",n)
 print(sum(open(f,"rb").read().count(b) for f in glob.glob(sys.argv[2]+"/*.dex")))' "$1" "$TMP/apk"; }
 if [ -n "$ID" ] && { contiene "$ID" || [ "$(enDex "$ID")" != "0" ]; }; then echo "✗ aparece el número del api_id"; fallos=1; else echo "✓ sin api_id"; fi
 contiene "$TOKEN" && { echo "✗ lleva el token del bot"; fallos=1; } || echo "✓ sin token del bot"
+# Clave oficial de ARVIKO Shop (desde la 0.18): puede ir en el APK, pero NUNCA en claro. Si el
+# api_hash oficial aparece tal cual, algo falló en el enmascarado (capa 2) y no se publica.
+OFICIAL="$(awk -F= '/^api_hash=/{print $2}' "$HOME/.config/arviko/clave-oficial.properties" 2>/dev/null | tr -d ' \r')"
+if [ -n "$OFICIAL" ]; then
+  { contiene "$OFICIAL" || contiene "$(printf '%s' "$OFICIAL" | tr 'a-f' 'A-F')"; } \
+    && { echo "✗ lleva la clave oficial SIN enmascarar"; fallos=1; } || echo "✓ clave oficial nunca en claro"
+fi
 # (Las rutas /home/runner de TDLib vienen de su compilación en GitHub Actions: no son de este equipo.)
 for p in "/home/$USER" "rozerov@" "@gmail.com"; do
   contiene "$p" && { echo "✗ contiene «$p»"; fallos=1; }

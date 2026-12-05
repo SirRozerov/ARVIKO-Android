@@ -34,4 +34,27 @@ class ActualizacionesTest {
         assertTrue(Actualizaciones.interpretar(200, "<html>", "0.9.3") is EstadoActualizacion.NoSePudo)
         assertEquals(EstadoActualizacion.AlDia, Actualizaciones.interpretar(200, "[]", "0.9.3"))
     }
+
+    private val sha = "ab".repeat(32)
+    /** Lista de GitHub simulada; [notas] va tal cual dentro del JSON (los saltos de línea, como \\n). */
+    private fun conApk(url: String = "https://github.com/SirRozerov/ARVIKO-Android/releases/download/v0.18.0-prueba/ARVIKO-Shop-beta-0.18.0.apk",
+                       notas: String = "Mejoras\\n\\n**SHA-256:** `$sha`", tamano: Long = 98_000_000) =
+        """[{"tag_name":"v0.18.0-prueba","draft":false,"body":"$notas",""" +
+            """"assets":[{"name":"ARVIKO-Shop-beta-0.18.0.apk","size":$tamano,"browser_download_url":"$url"}]}]"""
+
+    @Test fun `apk de la version con su huella`() {
+        val a = Actualizaciones.apkDe(conApk(), "0.18.0-prueba")!!
+        assertEquals(sha, a.sha256)
+        assertEquals(98_000_000, a.bytes)
+        assertTrue(a.url.startsWith(Actualizaciones.PREFIJO_DESCARGA))
+    }
+
+    @Test fun `sin huella, de otro sitio o demasiado grande no se descarga`() {
+        assertEquals(null, Actualizaciones.apkDe(conApk(notas = "Sin huella"), "0.18.0-prueba"))
+        assertEquals(null, Actualizaciones.apkDe(conApk(url = "https://ejemplo.com/ARVIKO-Shop-beta-0.18.0.apk"), "0.18.0-prueba"))
+        assertEquals(null, Actualizaciones.apkDe(conApk(url = "https://github.com/OtraPersona/ARVIKO-Android/releases/download/x/ARVIKO-Shop.apk"), "0.18.0-prueba"))
+        assertEquals(null, Actualizaciones.apkDe(conApk(tamano = 900_000_000), "0.18.0-prueba"))
+        assertEquals(null, Actualizaciones.apkDe(conApk(), "0.19.0-prueba"))
+        assertEquals(null, Actualizaciones.apkDe("no es json", "0.18.0-prueba"))
+    }
 }

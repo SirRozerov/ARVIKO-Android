@@ -15,6 +15,9 @@ work = "2.12.0"
 biometric = "1.4.0"
 sqlcipher = "4.21.0"
 desugar = "2.1.5"
+# Solo pruebas de pantallas en la computadora (decisión del proyecto, 4 dic 2026).
+robolectric = "4.18.1"
+junit4 = "4.13.2"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -40,6 +43,10 @@ biometric = { module = "androidx.biometric:biometric", version.ref = "biometric"
 sqlcipher = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

@@ -2,6 +2,9 @@ package arviko.datos
 
 import arviko.motor.importacion.Json
 
+/** APK de una versión publicada: dónde está, cuánto pesa y su huella SHA-256 (de las notas de la versión). */
+data class ApkPublicado(val url: String, val bytes: Long, val sha256: String)
+
 /** Resultado de «Buscar actualizaciones». */
 sealed interface EstadoActualizacion {
     data class Nueva(val version: String, val enlace: String) : EstadoActualizacion
@@ -11,9 +14,10 @@ sealed interface EstadoActualizacion {
 }
 
 /**
- * Comprobación de versión nueva en GitHub. La app solo se conecta cuando el usuario pulsa
- * «Buscar actualizaciones»: una petición GET a la lista pública de lanzamientos, sin tokens ni
- * datos del usuario, y nunca descarga ni instala nada (decisión del proyecto, 3 dic 2026).
+ * Comprobación de versión nueva en GitHub: al pulsar «Buscar actualizaciones» y una vez al día si
+ * el aviso de versiones está encendido (4 dic 2026). Una petición GET a la lista pública de
+ * lanzamientos, sin tokens ni datos del usuario. Solo descarga el APK si la persona pulsa
+ * «Actualizar ahora» y confirma; instalarlo lo hace siempre Android, con su botón «Instalar».
  */
 object Actualizaciones {
     const val REPOSITORIO = "SirRozerov/ARVIKO-Android"
@@ -28,6 +32,36 @@ object Actualizaciones {
     fun enlaceSeguro(url: String?): String =
         url?.takeIf { it.startsWith("https://github.com/$REPOSITORIO/releases/") && it.none { c -> c.isWhitespace() } }
             ?: URL_LANZAMIENTOS
+
+    /** Solo se descargan APK de las versiones de este repositorio (GitHub redirige después a su almacén). */
+    const val PREFIJO_DESCARGA = "https://github.com/$REPOSITORIO/releases/download/"
+    /** Un APK de ARVIKO ronda los 100 MB: más de 400 MB sería raro y no se descarga. */
+    const val MAX_APK = 400L * 1024 * 1024
+
+    /**
+     * APK publicado en la versión [version] (decisión del proyecto, 4 dic 2026: «Actualizar ahora»).
+     * Solo si la versión trae su APK de este repositorio Y su huella SHA-256 en las notas; si falta
+     * algo, null y se ofrece ir a GitHub. [cuerpo] = la misma lista de lanzamientos de [URL_API].
+     */
+    fun apkDe(cuerpo: String?, version: String): ApkPublicado? {
+        val lista = runCatching { Json.leer(cuerpo ?: return null) as? List<*> }.getOrNull() ?: return null
+        val r = lista.mapNotNull { it as? Map<*, *> }.firstOrNull {
+            it["draft"] != true && (it["tag_name"] as? String)?.removePrefix("v") == version.removePrefix("v")
+        } ?: return null
+        val sha = SHA_NOTAS.find(r["body"] as? String ?: return null)?.groupValues?.get(1)?.lowercase() ?: return null
+        val apk = (r["assets"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }.firstOrNull { a ->
+            val n = a["name"] as? String ?: ""
+            n.startsWith("ARVIKO-Shop") && n.endsWith(".apk")
+        } ?: return null
+        val url = (apk["browser_download_url"] as? String)?.takeIf { u ->
+            u.startsWith(PREFIJO_DESCARGA) && u.none { it.isWhitespace() } && ".." !in u
+        } ?: return null
+        val bytes = (apk["size"] as? Number)?.toLong()?.takeIf { it in 1..MAX_APK } ?: return null
+        return ApkPublicado(url, bytes, sha)
+    }
+
+    /** «**SHA-256:** `abc…`» (como lo escribe scripts/subir-version.sh), con o sin negritas y comillas. */
+    private val SHA_NOTAS = Regex("SHA-?256[^0-9a-fA-F]{0,12}([0-9a-fA-F]{64})(?![0-9a-fA-F])")
 
     /** «0.9.3-prueba» o «v0.9.3-prueba» → [0, 9, 3]. */
     fun numeros(v: String): List<Int> =

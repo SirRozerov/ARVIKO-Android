@@ -233,7 +233,10 @@ interface ArvikoDao {
           AND (:base IS NULL OR p.base = :base OR p.canonico = :base
                OR (:amplio = 1 AND p.es_combo = 0 AND (' ' || p.canonico || ' ') LIKE ('% ' || :base || ' %')
                    -- de la misma categoría: «pasta» no trae «pasta dental» (prueba de calidad, 4 dic 2026)
-                   AND p.categoria = COALESCE((SELECT categoria FROM producto WHERE canonico = :base LIMIT 1), p.categoria)))
+                   AND p.categoria = COALESCE((SELECT categoria FROM producto WHERE canonico = :base LIMIT 1), p.categoria))
+               -- combos que llevan el producto («garbanzos y frijoles 300»): salen al final, con su etiqueta
+               OR (:amplio = 1 AND p.es_combo = 1
+                   AND (' ' || replace(replace(replace(p.canonico, '(', ' '), ')', ' '), ',', ' ') || ' ') LIKE ('% ' || :base || ' %')))
           AND (:canonico IS NULL OR p.canonico = :canonico)
           AND (:categoria IS NULL OR p.categoria = :categoria OR (:categoria = 'medicamentos' AND o.es_medicamento = 1))
           AND (:ocultarMedicamentos = 0 OR o.es_medicamento = 0)

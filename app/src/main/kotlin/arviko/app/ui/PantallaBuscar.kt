@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -94,7 +96,7 @@ class EstadoBusqueda {
 private val SUGERENCIAS = listOf("arroz", "pollo", "aceite", "huevos", "dólares", "leche en polvo")
 
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) -> Unit, alImportar: () -> Unit,
                    alTendencias: () -> Unit = {}, modifier: Modifier = Modifier) {
     var ocultarMedicamentos by remember { mutableStateOf(app.ajustes.ocultarMedicamentos) }
@@ -250,12 +252,13 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LogoArviko(44.dp)
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("ARVIKO Shop", style = MaterialTheme.typography.titleLarge)
                     Text(listOfNotNull(app.ciudad, totalOfertas?.takeIf { it > 0 }?.let { String.format(java.util.Locale.forLanguageTag("es-ES"), "%,d ofertas", it) })
                         .joinToString(" · ").ifEmpty { "Ofertas de tus grupos" },
                         style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
                 }
+                BotonComoFunciona(Ayuda.BUSCAR)
             }
         }
         if (ciudades.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SelectorCiudad(ciudades, app.ciudad, app::elegirCiudad) }
@@ -318,7 +321,10 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                         // La campana enciende la alerta: notificación cuando aparezcan ofertas nuevas.
                         leadingIcon = {
                             Icon(Iconos.Campana, if (b.busqueda.avisar) "Apagar alerta" else "Avisarme de ofertas nuevas",
-                                Modifier.size(18.dp).clickable {
+                                // El dibujo sigue pequeño, pero la zona para tocar mide 48 dp.
+                                Modifier.minimumInteractiveComponentSize().size(18.dp).clickable(
+                                    onClickLabel = if (b.busqueda.avisar) "Apagar alerta" else "Encender alerta",
+                                    role = androidx.compose.ui.semantics.Role.Switch) {
                                     if (!b.busqueda.avisar) pedirPermisoAvisos()
                                     alcance.launch { app.guardados.avisar(b.busqueda.id, !b.busqueda.avisar); recargarGuardados() }
                                 }, tint = if (b.busqueda.avisar) colores.primary else colores.onSurfaceVariant.copy(alpha = 0.6f))
@@ -343,6 +349,8 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                 }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { TarjetaModoFacil(app) }
+        item(span = { GridItemSpan(maxLineSpan) }) { TarjetaProbarEstilo(app) }
         item(span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -454,9 +462,10 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically) {
                         Text(if (r.total == 1) "1 oferta" else "${r.total} ofertas", style = MaterialTheme.typography.labelLarge,
-                            color = colores.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            color = colores.onSurfaceVariant)
                         val yaGuardada = busquedas.any { it.busqueda.texto.equals(estado.texto.trim(), ignoreCase = true) }
                         if (!yaGuardada && estado.texto.isNotBlank()) TextButton(onClick = {
                             alcance.launch { app.guardados.guardarBusqueda(estado.texto); recargarGuardados() }
@@ -474,16 +483,33 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                     }, alAbrir = { estado.abierta = f }, esFavorita = esFavorita(f), alFavorito = { alternarFavorito(f) }, modifier = m,
                         alAnadir = { alternarLista(f) }, enLista = estaEnLista(f))
                 }
+                if (Estilo.nuevo && r.consulta.orden != arviko.motor.busqueda.Orden.FECHA) {
+                    // Estilo nuevo: arriba la mejor oferta; debajo, filas compactas con barra para comparar.
+                    val mejor = mejorPrecio(r.filas)
+                    val porClave = r.filas.groupBy { claveComparable(it) }
+                    val maximos = porClave.filterKeys { it != null }.filterValues { it.size >= 2 }
+                        .mapValues { (_, l) -> l.maxOf { valorComparable(it)!! } }
+                    if (mejor != null) item(key = "mejor", span = { GridItemSpan(maxLineSpan) }) {
+                        MejorPrecio(mejor.first, alAbrir = { estado.abierta = mejor.first },
+                            modifier = Modifier.aparecer(0, estado.generacion, atenuada = estado.buscando))
+                    }
+                    items(r.filas.filter { it.ofertaId != mejor?.first?.ofertaId }, key = { it.ofertaId }) { f ->
+                        FilaCompacta(f, maximos[claveComparable(f)], esMejor = false, alAbrir = { estado.abierta = f },
+                            alAnadir = { alternarLista(f) }, enLista = estaEnLista(f),
+                            modifier = (if (Animaciones.reducir) Modifier else Modifier.animateItem())
+                                .aparecer(posicion[f.ofertaId] ?: 0, estado.generacion, atenuada = estado.buscando))
+                    }
+                }
                 // Ordenadas por fecha: un separador por día («Hoy», «Ayer», «Lunes 1 de diciembre»).
-                if (r.consulta.orden == arviko.motor.busqueda.Orden.FECHA) {
+                else if (r.consulta.orden == arviko.motor.busqueda.Orden.FECHA) {
                     r.filas.groupBy { it.fechaDia }.forEach { (dia, filas) ->
                         item(key = "dia$dia", span = { GridItemSpan(maxLineSpan) }) {
                             Text(etiquetaDia(dia), style = MaterialTheme.typography.titleSmall, color = colores.primary,
                                 modifier = Modifier.padding(top = 6.dp).animateItem())
                         }
-                        items(filas, key = { it.ofertaId }) { f -> tarjeta(f, Modifier.animateItem()) }
+                        items(filas, key = { it.ofertaId }) { f -> tarjeta(f, (if (Animaciones.reducir) Modifier else Modifier.animateItem())) }
                     }
-                } else items(r.filas, key = { it.ofertaId }) { f -> tarjeta(f, Modifier.animateItem()) }
+                } else items(r.filas, key = { it.ofertaId }) { f -> tarjeta(f, (if (Animaciones.reducir) Modifier else Modifier.animateItem())) }
             }
         }
     }
@@ -556,26 +582,11 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
         if (esFavorita) 1.15f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f), label = "estrella")
     // Fila de lista de precios: lo descriptivo a la izquierda, el precio alineado a la derecha.
     Column(modifier.fillMaxWidth().clickable(onClick = alAbrir).padding(top = 12.dp, bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(f.producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                RepositorioOfertas.accionDivisa(f)?.let { accion ->
-                    Text(accion, style = MaterialTheme.typography.labelMedium,
-                        color = if (f.tipo == "COMPRA") colores.secondary else colores.primary, modifier = Modifier.padding(top = 2.dp))
-                }
-                val unitario = unitarioCorto(f)
-                val cantidad = cantidadTexto(f)
-                if (unitario != null || cantidad != null) Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (unitario != null) Text(unitario, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = CIFRAS),
-                        color = colores.secondary)
-                    if (cantidad != null) Text(cantidad, style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
-                }
-                Text(grupoCorto(f.grupo) + " · " + fechaRelativa(f) + if (veces > 1) " · ×$veces" else "",
-                    style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-            }
-            Column(horizontalAlignment = Alignment.End) {
+        // Con letra muy grande el precio va debajo del producto: al lado no cabe y los textos se partían letra a letra.
+        val apilar = pocoAncho()
+        val precio: @Composable () -> Unit = {
+            Column(horizontalAlignment = if (apilar) Alignment.Start else Alignment.End,
+                modifier = if (apilar) Modifier.padding(top = 4.dp) else Modifier.widthIn(max = 180.dp)) {
                 val importe = importeTexto(f)
                 if (importe != null) {
                     Text(importe, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS))
@@ -585,9 +596,14 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
                 equivalenteCup(f)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colores.onSurfaceVariant) }
             }
         }
+        if (apilar) Column { DatosOferta(f, veces, Modifier); precio() }
+        else Row(verticalAlignment = Alignment.Top) {
+            DatosOferta(f, veces, Modifier.weight(1f).padding(end = 12.dp))
+            precio()
+        }
 
         val hayEtiquetas = detalles.isNotEmpty() || f.esMedicamento || f.precioDudoso || (f.tipo == "COMPRA" && f.categoria != "divisas") ||
-            f.disponibilidad == "NO_DISPONIBLE" || posiblementeVendido(f)
+            f.disponibilidad == "NO_DISPONIBLE" || posiblementeVendido(f) || f.esCombo || porCaja(f)
         if (hayEtiquetas) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (f.medicamentoControlado) Etiqueta("Medicamento controlado", Iconos.Aviso, avisos.medicamentoFondo, avisos.medicamentoTexto)
@@ -596,6 +612,8 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
             if (f.tipo == "COMPRA" && f.categoria != "divisas") Etiqueta("Busca comprar", Iconos.Compra, colores.primaryContainer, colores.onPrimaryContainer)
             if (f.disponibilidad == "NO_DISPONIBLE") Etiqueta("Agotado", null, avisos.neutroFondo, avisos.neutroTexto)
             else if (posiblementeVendido(f)) Etiqueta("Posiblemente vendido", null, avisos.neutroFondo, avisos.neutroTexto)
+            if (f.esCombo) Etiqueta("Combo: un precio para todo", null, avisos.neutroFondo, avisos.neutroTexto)
+            if (porCaja(f)) Etiqueta("Precio por caja", null, avisos.neutroFondo, avisos.neutroTexto)
             detalles.forEach { EtiquetaDetalle(it) }
         }
 
@@ -628,6 +646,32 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
             }
         }
         HorizontalDivider(color = colores.outlineVariant.copy(alpha = 0.6f))
+    }
+}
+
+
+/** Lo descriptivo de una oferta: producto, precio por unidad, cantidad, grupo y fecha. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DatosOferta(f: FilaOferta, veces: Int, modifier: Modifier) {
+    val colores = MaterialTheme.colorScheme
+    Column(modifier) {
+        Text(f.producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        RepositorioOfertas.accionDivisa(f)?.let { accion ->
+            Text(accion, style = MaterialTheme.typography.labelMedium,
+                color = if (f.tipo == "COMPRA") colores.secondary else colores.primary, modifier = Modifier.padding(top = 2.dp))
+        }
+        val unitario = unitarioCorto(f)
+        val cantidad = cantidadTexto(f)
+        if (unitario != null || cantidad != null) FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (unitario != null) Text(unitario, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = CIFRAS),
+                color = colores.secondary)
+            if (cantidad != null) Text(cantidad, style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+        }
+        Text(grupoCorto(f.grupo) + " · " + fechaRelativa(f) + if (veces > 1) " · ×$veces" else "",
+            style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -685,9 +729,11 @@ private fun Modifier.aparecer(indice: Int, generacion: Int, atenuada: Boolean): 
 /** Tarjeta gris mientras carga una búsqueda. */
 @Composable
 fun TarjetaCargando(modifier: Modifier = Modifier) {
-    val transicion = androidx.compose.animation.core.rememberInfiniteTransition(label = "cargando")
-    val alfa by transicion.animateFloat(0.35f, 0.7f, androidx.compose.animation.core.infiniteRepeatable(
-        androidx.compose.animation.core.tween(800), androidx.compose.animation.core.RepeatMode.Reverse), label = "alfa")
+    val alfa = if (sinAnimaciones()) 0.5f else {
+        val transicion = androidx.compose.animation.core.rememberInfiniteTransition(label = "cargando")
+        transicion.animateFloat(0.35f, 0.7f, androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(800), androidx.compose.animation.core.RepeatMode.Reverse), label = "alfa").value
+    }
     val gris = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alfa)
     Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -706,8 +752,8 @@ fun TarjetaCargando(modifier: Modifier = Modifier) {
  */
 @Composable
 private fun NubesPixel(modifier: Modifier = Modifier) {
-    val vaiven by androidx.compose.animation.core.rememberInfiniteTransition(label = "escenario").animateFloat(0f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3000), androidx.compose.animation.core.RepeatMode.Reverse), label = "vaiven")
+    val vaiven = if (sinAnimaciones()) 0.5f else androidx.compose.animation.core.rememberInfiniteTransition(label = "escenario").animateFloat(0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3000), androidx.compose.animation.core.RepeatMode.Reverse), label = "vaiven").value
     val tenue = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     val cian = androidx.compose.ui.graphics.Color(0xFF1BFBFD).copy(alpha = 0.55f)
     val oro = androidx.compose.ui.graphics.Color(0xFFFFC850).copy(alpha = 0.7f)
@@ -760,5 +806,38 @@ private fun CaidaAlCarrito(modifier: Modifier = Modifier) {
         androidx.compose.foundation.layout.Box(Modifier.align(Alignment.TopEnd).padding(end = 22.dp)
             .graphicsLayer { translationY = caida.value * 52.dp.toPx() - 40.dp.toPx(); alpha = 1f - (caida.value - 0.85f).coerceAtLeast(0f) * 5 }
             .size(14.dp).background(androidx.compose.ui.graphics.Color(0xFFFFC850), RoundedCornerShape(3.dp)))
+    }
+}
+
+/**
+ * Si el teléfono tiene la letra muy grande, ARVIKO ofrece el Modo fácil UNA vez. Nunca se activa solo:
+ * la persona elige (decisión del proyecto).
+ */
+/** Se ofrece solo si no está activo, no se ofreció antes y la letra del sistema es grande (130 % o más). */
+internal fun ofrecerModoFacil(activo: Boolean, yaOfrecido: Boolean, letraSistema: Float) =
+    !activo && !yaOfrecido && letraSistema >= 1.3f
+
+@Composable
+private fun TarjetaModoFacil(app: ArvikoApp) {
+    val letraSistema = androidx.compose.ui.platform.LocalConfiguration.current.fontScale
+    var ver by remember { mutableStateOf(ofrecerModoFacil(ModoFacil.activo, app.ajustes.modoFacilOfrecido, letraSistema)) }
+    if (!ver) return
+    val c = MaterialTheme.colorScheme
+    Surface(color = c.secondaryContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Mascota(Escena.SALUDO, 48.dp)
+                Text("Veo que usas la letra grande. ¿Activo el Modo fácil? Todo se ve más grande y con botones más cómodos.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            }
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { ModoFacil.activo = true; app.ajustes.modoFacil = true; app.ajustes.modoFacilOfrecido = true; ver = false }) {
+                    Text("Sí, activarlo")
+                }
+                TextButton(onClick = { app.ajustes.modoFacilOfrecido = true; ver = false }) { Text("No, gracias") }
+            }
+            Text("Puedes cambiarlo cuando quieras en Ajustes → Apariencia.", style = MaterialTheme.typography.bodySmall,
+                color = c.onSecondaryContainer.copy(alpha = 0.85f), modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }

@@ -34,7 +34,17 @@ object Claves {
         return Par(i, h)
     }
 
-    fun leer(c: Context): Par? {
+    /**
+     * Clave con la que se conecta: la propia de la persona si la puso; si no, la oficial de ARVIKO
+     * (si esta versión la lleva, el APK es el original y Telegram no la ha rechazado).
+     */
+    fun leer(c: Context): Par? = propias(c) ?: arviko.app.telegram.oficial.ClaveOficial.par(c)
+
+    /** Se está usando la clave oficial (la persona no puso la suya). */
+    fun usandoOficial(c: Context): Boolean = propias(c) == null && arviko.app.telegram.oficial.ClaveOficial.par(c) != null
+
+    /** Solo las claves propias de la persona (o las locales de una compilación de pruebas). */
+    fun propias(c: Context): Par? {
         val prefs = c.getSharedPreferences("telegram", Context.MODE_PRIVATE)
         val id = prefs.getInt("api_id", 0)
         val hash = prefs.getString("api_hash_c", null)?.let { runCatching { descifrar(it) }.getOrNull() }

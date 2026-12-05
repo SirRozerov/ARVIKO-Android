@@ -28,8 +28,10 @@ ARVIKO Shop usa la API de Telegram y forma parte del ecosistema de Telegram, per
 ## Conexiones a internet
 
 - **Telegram**, para leer los grupos que elegiste.
-- **GitHub**, solo si pulsas «Buscar actualizaciones»: una consulta a la lista pública de versiones,
-  sin datos tuyos.
+- **GitHub**, para saber si hay una versión nueva: cuando pulsas «Buscar actualizaciones» y, si
+  está encendido «Avisarme de versiones nuevas» (Ajustes → Acerca de), una vez al día. Es una
+  consulta a la lista pública de versiones, sin datos tuyos: GitHub solo ve tu dirección IP, como
+  cualquier página web. Puedes apagarlo en ese mismo interruptor. ARVIKO no descarga ni instala nada sola.
 - **GitHub (incidencias y código)**, solo si pulsas «Reportar un fallo o sugerir una función» o el botón de GitHub: se abre en tu
   navegador; ARVIKO no envía nada.
 - **my.telegram.org**, solo dentro del asistente, para que crees tus claves. ARVIKO no lee esa página;

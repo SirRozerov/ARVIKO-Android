@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package arviko.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
@@ -120,12 +121,13 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
         containerColor = c.surfaceContainer) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(importeTexto(f) ?: if (f.categoria == "divisas") "Tasa no indicada" else "Precio no indicado",
-                    style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.width(6.dp))
-                if (f.precioCentimos != null) Text(monedaTexto(f), style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp))
-                Spacer(Modifier.weight(1f))
+                // Precio y moneda saltan de línea si la letra es muy grande.
+                androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.Bottom) {
+                    Text(importeTexto(f) ?: if (f.categoria == "divisas") "Tasa no indicada" else "Precio no indicado",
+                        style = MaterialTheme.typography.headlineMedium)
+                    if (f.precioCentimos != null) Text(monedaTexto(f), style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp))
+                }
                 // ARVIKO busca contigo; si es lo más barato de ese producto, se sorprende.
                 var masBarata by remember(f.ofertaId) { mutableStateOf(false) }
                 LaunchedEffect(f.ofertaId) {
@@ -259,7 +261,7 @@ fun DialogoAlerta(f: FilaOferta, alCerrar: () -> Unit, alCrear: (arviko.datos.en
         title = { Text("Alerta de precio: ${f.producto}") },
         text = {
             Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(baja, { baja = true }, { Text("Si baja de") })
                     FilterChip(!baja, { baja = false }, { Text("Si sube de") })
                 }
@@ -351,7 +353,7 @@ fun HojaFiltros(actuales: Filtros, grupos: List<GrupoEntidad>, alCerrar: () -> U
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 TextButton(onClick = { alAplicar(Filtros()) }) { Text("Quitar filtros") }
                 Button(onClick = {
                     alAplicar(Filtros(numero(min), numero(max), domicilio, grupo, orden, dias, excluir, sinDudosos))

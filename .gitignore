@@ -25,3 +25,6 @@ docs/prueba-real/
 # Cachés de Python de los generadores de imágenes
 __pycache__/
 *.pyc
+
+# Compilación nativa (capa 3): puede llevar la clave mezclada. Nunca a Git.
+.cxx/

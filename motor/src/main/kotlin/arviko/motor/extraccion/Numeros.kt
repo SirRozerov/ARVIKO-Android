@@ -12,6 +12,9 @@ data class NumeroDetectado(val valor: Double, val tramo: Tramo, val bruto: Strin
  * otra letra. Así «5 kg» nunca se lee como 5 000.
  */
 object Numeros {
+    /** Compilada una vez (antes se compilaba en cada número: lento al leer muchos grupos). */
+    private val MILES = Regex("\\d{1,3}(?:[.,]\\d{3})+")
+
     /** Miles y decimales con separadores distintos (1.425,50 · 1,425.50), miles solos (1.500) o decimal simple (2,5). */
     const val NUMERO = "\\d{1,3}(?:\\.\\d{3})+,\\d{1,2}|\\d{1,3}(?:,\\d{3})+\\.\\d{1,2}|\\d{1,3}(?:[.,]\\d{3})+|\\d+(?:[.,]\\d{1,2})?"
 
@@ -42,7 +45,7 @@ object Numeros {
             val miles = if (decimal == ',') "." else ","
             return t.replace(miles, "").replace(decimal, '.').toDoubleOrNull()
         }
-        if (Regex("\\d{1,3}(?:[.,]\\d{3})+").matches(t)) return t.replace(".", "").replace(",", "").toDoubleOrNull()
+        if (MILES.matches(t)) return t.replace(".", "").replace(",", "").toDoubleOrNull()
         return t.replace(',', '.').toDoubleOrNull()
     }
 }

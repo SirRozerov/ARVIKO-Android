@@ -40,7 +40,22 @@ class ArvikoApp : Application() {
     fun elegirCiudad(c: String?) { ciudad = c; ajustes.ciudad = c }
     override fun onCreate() { super.onCreate(); ciudad = ajustes.ciudad; arviko.app.ui.Peso.modo = ajustes.modoPeso
         arviko.app.ui.Conversion.modo = ajustes.modoConversion; arviko.app.ui.Conversion.tasaMia = ajustes.tasaMia
-        arviko.app.ui.ModoFacil.activo = ajustes.modoFacil }
+        arviko.app.ui.ModoFacil.activo = ajustes.modoFacil
+        // Estilo de Buscar, Lista y Tendencias: quien ya usaba la app sigue con el clásico; quien la
+        // instala por primera vez empieza con el nuevo (decisión del proyecto, 4 dic 2026).
+        if (ajustes.estilo == null) ajustes.estilo = if (ajustes.guiaVista) "clasico" else "nuevo"
+        arviko.app.ui.Estilo.nuevo = ajustes.estilo == "nuevo"
+        arviko.app.ui.Animaciones.reducir = ajustes.reducirAnimaciones
+        AvisoVersion.programar(this, ajustes.avisoVersion) }
+    /**
+     * Arranque más rápido (decisión del proyecto, 4 dic 2026): la base cifrada se abre en segundo plano
+     * mientras se ve la pantalla de inicio (cargar SQLCipher, pedir la llave al Keystore y derivarla),
+     * en vez de hacerlo en el hilo de la pantalla con la primera consulta. Solo desde la pantalla
+     * principal: las tareas de fondo (aviso de versión) no la abren si no la necesitan.
+     */
+    fun abrirBaseEnSegundoPlano() {
+        Thread({ runCatching { db.openHelper.writableDatabase } }, "arviko-abrir-base").start()
+    }
     val servicio by lazy { ServicioImportacion(db) }
     val bloqueo by lazy { Bloqueo(this) }
     /** Sección abierta en Ajustes (se recuerda al volver). */
@@ -76,10 +91,51 @@ class Ajustes(private val prefs: android.content.SharedPreferences) {
     var tasaMia: Double?
         get() = prefs.getFloat("tasa_mia", -1f).takeIf { it > 0 }?.toDouble()
         set(v) { prefs.edit().putFloat("tasa_mia", (v ?: -1.0).toFloat()).apply() }
+    /** Estilo de Buscar, Lista y Tendencias: «nuevo» o «clasico» (null: aún sin decidir, ver onCreate). */
+    var estilo: String?
+        get() = prefs.getString("estilo", null)
+        set(v) { prefs.edit().putString("estilo", v).apply() }
+
+    /** Ya se ofreció probar el estilo nuevo a quien usa el clásico (una sola vez, nunca se cambia solo). */
+    var estiloOfrecido: Boolean
+        get() = prefs.getBoolean("estilo_ofrecido", false)
+        set(v) { prefs.edit().putBoolean("estilo_ofrecido", v).apply() }
+
+    /** Ya se ofreció el Modo fácil por tener la letra grande (se ofrece una sola vez, nunca se activa solo). */
+    var modoFacilOfrecido: Boolean
+        get() = prefs.getBoolean("modo_facil_ofrecido", false)
+        set(v) { prefs.edit().putBoolean("modo_facil_ofrecido", v).apply() }
     /** Modo fácil: todo más grande (letra y botones). Apagado de fábrica. */
     var modoFacil: Boolean
         get() = prefs.getBoolean("modo_facil", false)
         set(v) { prefs.edit().putBoolean("modo_facil", v).apply() }
+    /** Aviso diario de versión nueva (consulta pública a GitHub). Encendido de fábrica; se apaga en Ajustes. */
+    var avisoVersion: Boolean
+        get() = prefs.getBoolean("aviso_version", true)
+        set(v) { prefs.edit().putBoolean("aviso_version", v).apply() }
+    /** Última versión de la que ya se avisó (para no repetir el aviso cada día). */
+    var versionAvisada: String?
+        get() = prefs.getString("version_avisada", null)
+        set(v) { prefs.edit().putString("version_avisada", v).apply() }
+    /** Día (epoch) de la última consulta de versión hecha al abrir: como mucho una al día. */
+    var ultimaComprobacionVersion: Long
+        get() = prefs.getLong("ultima_comprobacion_version", -1)
+        set(v) { prefs.edit().putLong("ultima_comprobacion_version", v).apply() }
+    /** Versión nueva conocida y su enlace (ya validado: solo github.com/…/releases). */
+    var versionPendiente: String?
+        get() = prefs.getString("version_pendiente", null)
+        set(v) { prefs.edit().putString("version_pendiente", v).apply() }
+    var enlacePendiente: String?
+        get() = prefs.getString("enlace_pendiente", null)
+        set(v) { prefs.edit().putString("enlace_pendiente", v).apply() }
+    /** Última versión cuyo aviso en pantalla ya se vio (sale una sola vez por versión). */
+    var versionVistaEnApp: String?
+        get() = prefs.getString("version_vista_app", null)
+        set(v) { prefs.edit().putString("version_vista_app", v).apply() }
+    /** Reducir animaciones: apagada de fábrica, solo la cambia el usuario. */
+    var reducirAnimaciones: Boolean
+        get() = prefs.getBoolean("reducir_animaciones", false)
+        set(v) { prefs.edit().putBoolean("reducir_animaciones", v).apply() }
     var tamanoLetra: Float
         get() = prefs.getFloat("tamano_letra", 1f)
         set(v) { prefs.edit().putFloat("tamano_letra", v).apply() }

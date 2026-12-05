@@ -78,14 +78,17 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
     var filtro by remember { mutableStateOf("") }
     // La sección abierta se recuerda al volver a Ajustes (vive en la app, no en la pantalla).
     var abierta by app::seccionAjustes
+    // Modo fácil: ajustes reducidos a lo básico salvo que la persona pida verlos todos.
+    var mostrarTodo by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val reducido = ModoFacil.activo && !mostrarTodo
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Encabezado("Ajustes")
+        Encabezado("Ajustes", subtitulo = "Apariencia, privacidad, datos y más.", escena = Escena.PENSAR, ayuda = Ayuda.AJUSTES)
 
         // Buscador: filtra las secciones y abre las que coinciden.
         androidx.compose.material3.OutlinedTextField(filtro, { filtro = it }, Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("Buscar un ajuste (PIN, kilos, copia…)") }, leadingIcon = { androidx.compose.material3.Icon(Iconos.Buscar, null) },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-        SeccionAjustes("Apariencia", null, "tema oscuro claro letra tamaño modo facil grande mayores", filtro, abierta, { abierta = it }) {
+        SeccionAjustes("Apariencia", null, "tema oscuro claro letra tamaño modo facil grande mayores animaciones lento rapido fluido estilo nuevo clasico diseño", filtro, abierta, { abierta = it }) {
             Bloque("Tema y letra", null) {
                 Selector(ModoTema.entries, modo, { it.titulo }, alCambiarTema)
                 Text("Tamaño de letra", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
@@ -97,10 +100,24 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                     }
                     Switch(checked = ModoFacil.activo, onCheckedChange = { ModoFacil.activo = it; app.ajustes.modoFacil = it })
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Reducir animaciones", style = MaterialTheme.typography.bodyLarge)
+                        Text("Si la app te va lenta: ARVIKO y las pantallas se quedan quietos y todo va más fluido.",
+                            style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                    }
+                    Switch(checked = Animaciones.reducir, onCheckedChange = {
+                        Animaciones.reducir = it; app.ajustes.reducirAnimaciones = it
+                    })
+                }
+                Text("Estilo de Buscar, Lista y Tendencias", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 14.dp))
+                Text("El nuevo destaca el mejor precio y agrupa la lista por vendedor. El clásico es el de siempre.",
+                    style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                Selector(listOf(true, false), Estilo.nuevo, { if (it) "Nuevo" else "Clásico" }) { Estilo.elegir(app, it) }
             }
 
         }
-        SeccionAjustes("Precios y unidades", Iconos.Pago, "dolar euro usd conversion tasa peso libras kilos kg lb", filtro, abierta, { abierta = it }) {
+        SeccionAjustes("Precios y unidades", Iconos.Pago, "dolar euro usd conversion tasa peso libras kilos kg lb", filtro, abierta, { abierta = it }, oculta = reducido) {
             Bloque("Dólares y euros", Iconos.Pago) {
                 Text("Muestra al lado «≈ X CUP» como orientación.", style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp))
@@ -131,7 +148,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             }
 
         }
-        SeccionAjustes("Búsqueda y datos", Iconos.Buscar, "medicamentos dias guardar recalcular grupos ciudad borrar grupo", filtro, abierta, { abierta = it }) {
+        SeccionAjustes("Búsqueda y datos", Iconos.Buscar, "medicamentos dias guardar recalcular grupos ciudad borrar grupo", filtro, abierta, { abierta = it }, oculta = reducido) {
             Bloque("Búsqueda", Iconos.Buscar) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -276,7 +293,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 arviko.app.telegram.Telegram.Ajustes(app)
             }
         }
-        SeccionAjustes("Copias de seguridad", Iconos.Archivo, "copia guardar restaurar contraseña espacio liberar borrar todo datos", filtro, abierta, { abierta = it }) {
+        SeccionAjustes("Copias de seguridad", Iconos.Archivo, "copia guardar restaurar contraseña espacio liberar borrar todo datos", filtro, abierta, { abierta = it }, oculta = reducido) {
             Bloque("Copia de seguridad y datos", Iconos.Archivo) {
                 Text("La copia de seguridad guarda tus ofertas, grupos y guardados en un archivo cifrado con una contraseña, para pasarlos a otro teléfono o recuperarlos.",
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
@@ -302,27 +319,45 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             }
 
         }
+        // Modo fácil: se ven solo los ajustes básicos; el resto, con un toque.
+        if (ModoFacil.activo && filtro.isBlank()) TextButton(onClick = { mostrarTodo = !mostrarTodo }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (mostrarTodo) "Mostrar solo lo básico" else "Mostrar todos los ajustes")
+        }
         SeccionAjustes("Acerca de", null, "version actualizaciones fallo sugerir github apoyar donar", filtro, abierta, { abierta = it }) {
             Bloque("Versión", null) {
                 val version = remember { runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: "?" }
                 Text("ARVIKO $version", style = MaterialTheme.typography.bodyLarge)
                 var estadoAct by remember { mutableStateOf<arviko.datos.EstadoActualizacion?>(null) }
                 var comprobando by remember { mutableStateOf(false) }
-                Text("Al pulsar, ARVIKO pregunta a GitHub cuál es la última versión, sin enviar ningún dato tuyo.",
-                    style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                var aviso by remember { mutableStateOf(app.ajustes.avisoVersion) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Avisarme de versiones nuevas", style = MaterialTheme.typography.bodyLarge)
+                        Text("Una vez al día ARVIKO pregunta a GitHub cuál es la última versión, sin enviar ningún dato tuyo.",
+                            style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                    }
+                    Switch(checked = aviso, onCheckedChange = {
+                        aviso = it; app.ajustes.avisoVersion = it; arviko.app.AvisoVersion.programar(contexto, it)
+                    })
+                }
                 Button(onClick = {
                     comprobando = true
                     alcance.launch {
-                        estadoAct = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { comprobarActualizacion(version) }
+                        estadoAct = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { arviko.app.comprobarActualizacion(version) }
                         comprobando = false
                     }
                 }, enabled = !comprobando, modifier = Modifier.padding(top = 8.dp)) { Text(if (comprobando) "Comprobando…" else "Buscar actualizaciones") }
                 when (val e = estadoAct) {
                     is arviko.datos.EstadoActualizacion.Nueva -> {
                         Text("Hay una versión nueva: ${e.version}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                        var actualizar by remember { mutableStateOf(false) }
+                        Button(onClick = { actualizar = true }) { Text("Actualizar ahora") }
                         TextButton(onClick = {
                             runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(e.enlace))) }
-                        }) { Text("Ir a la última versión") }
+                        }) { Text("Ir a GitHub") }
+                        if (actualizar) ActualizarAhora(e.version, alGithub = {
+                            runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(e.enlace))) }
+                        }) { actualizar = false }
                     }
                     arviko.datos.EstadoActualizacion.AlDia -> Text("Tienes la última versión.", style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 8.dp))
@@ -457,32 +492,6 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
 }
 
 
-/**
- * Una sola petición HTTPS GET a la lista pública de lanzamientos de GitHub. Sin tokens, sin
- * cookies y sin datos del usuario (solo un User-Agent genérico, que GitHub exige).
- */
-private fun comprobarActualizacion(instalada: String): arviko.datos.EstadoActualizacion = try {
-    val c = java.net.URL(arviko.datos.Actualizaciones.URL_API).openConnection() as javax.net.ssl.HttpsURLConnection
-    c.requestMethod = "GET"
-    c.connectTimeout = 10_000; c.readTimeout = 10_000
-    c.useCaches = false
-    c.setRequestProperty("Accept", "application/vnd.github+json")
-    c.setRequestProperty("User-Agent", "ARVIKO")
-    try {
-        val codigo = c.responseCode
-        // Lectura con tope de tamaño: una respuesta enorme o malintencionada no agota la memoria.
-        val cuerpo = if (codigo in 200..299) c.inputStream.use { entrada ->
-            val max = arviko.datos.Actualizaciones.MAX_RESPUESTA
-            val salida = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            while (salida.size() <= max) { val n = entrada.read(buf); if (n < 0) break; salida.write(buf, 0, n) }
-            if (salida.size() > max) null else salida.toString("UTF-8")
-        } else null
-        arviko.datos.Actualizaciones.interpretar(codigo, cuerpo, instalada)
-    } finally { c.disconnect() }
-} catch (e: java.io.IOException) {
-    arviko.datos.EstadoActualizacion.NoSePudo("sin conexión o GitHub no responde")
-}
 
 
 /**
@@ -490,9 +499,11 @@ private fun comprobarActualizacion(instalada: String): arviko.datos.EstadoActual
  * abierta). Con el buscador, se muestran abiertas solo las que coinciden con lo escrito.
  */
 @Composable
-private fun SeccionAjustes(titulo: String, icono: androidx.compose.ui.graphics.vector.ImageVector?, palabras: String, filtro: String,
-                           abierta: String?, alAbrir: (String?) -> Unit, contenido: @Composable () -> Unit) {
+internal fun SeccionAjustes(titulo: String, icono: androidx.compose.ui.graphics.vector.ImageVector?, palabras: String, filtro: String,
+                           abierta: String?, alAbrir: (String?) -> Unit, oculta: Boolean = false, contenido: @Composable () -> Unit) {
     val q = sinTildes(filtro.trim())
+    // Modo fácil: las secciones avanzadas solo salen con «Mostrar todos los ajustes» o al buscarlas.
+    if (oculta && q.isEmpty()) return
     val coincide = q.isEmpty() || sinTildes("$titulo $palabras").contains(q)
     if (!coincide) return
     val abiertaAhora = q.isNotEmpty() || abierta == titulo

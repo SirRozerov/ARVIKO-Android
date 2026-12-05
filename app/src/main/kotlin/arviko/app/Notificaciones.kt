@@ -35,9 +35,9 @@ object Notificaciones {
             // (auditoría de seguridad, P-1). Con PIN activado, tampoco se ven en la pantalla de bloqueo.
             @Suppress("DEPRECATION")
             val publica = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CANAL) else Notification.Builder(c))
-                .setSmallIcon(R.mipmap.ic_launcher).setContentTitle("ARVIKO Shop").setContentText("Hay ofertas nuevas para tus alertas").build()
+                .setSmallIcon(R.drawable.ic_notificacion).setColor(0xFF0A6CFF.toInt()).setContentTitle("ARVIKO Shop").setContentText("Hay ofertas nuevas para tus alertas").build()
             val conPin = (c.applicationContext as? ArvikoApp)?.bloqueo?.activo == true
-            nm.notify(1000 + id, b.setSmallIcon(R.mipmap.ic_launcher).setContentTitle(titulo).setContentText(texto)
+            nm.notify(1000 + id, b.setSmallIcon(R.drawable.ic_notificacion).setColor(0xFF0A6CFF.toInt()).setContentTitle(titulo).setContentText(texto)
                 .setStyle(Notification.BigTextStyle().bigText(texto)).setAutoCancel(true).setContentIntent(pi)
                 .setVisibility(if (conPin) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(publica).build())

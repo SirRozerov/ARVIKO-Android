@@ -28,6 +28,7 @@ enum class Escena(val fotogramas: Int, val msPorFotograma: Long, val descripcion
     REPOSO(6, 250, "ARVIKO descansa"), BAILE(8, 160, "ARVIKO baila"), BUSCAR(4, 300, "ARVIKO busca con su lupa"),
     COMPRAR(4, 250, "ARVIKO empuja el carrito"), DORMIR(2, 600, "ARVIKO duerme"), CANDADO(4, 350, "ARVIKO cuida tus datos"),
     PENSAR(8, 250, "ARVIKO piensa"), SALUDO(8, 180, "ARVIKO saluda"), SENALA(4, 350, "ARVIKO señala la gráfica"), SORPRESA(4, 350, "ARVIKO se sorprende"), CAER(1, 1000, "ARVIKO cae"),
+    ANUNCIO(4, 220, "ARVIKO anuncia una versión nueva con su megáfono"),
 }
 
 private val CUERPO = Color(0xFF2496FF); private val SOMBRA = Color(0xFF105CC8); private val LUZ = Color(0xFF78C8FF)
@@ -35,11 +36,23 @@ private val PICO = Color(0xFF1BFBFD); private val OJO = Color(0xFF01020B); priva
 private val BLANCO = Color(0xFFEBF0FF); private val LADO = Color(0xFF0E46AA); private val LADO2 = Color(0xFF093080)
 private val METAL = Color(0xFFC8D2E6); private val MADERA = Color(0xFF785A3C); private val ORO = Color(0xFFFFC850)
 
-/** Las animaciones del sistema están desactivadas («reducir movimiento»): se queda quieta. */
+/**
+ * «Reducir animaciones» (Ajustes → Apariencia): apagada de fábrica; la enciende el usuario si la
+ * app le va lenta. No se activa sola (decisión del proyecto, 4 dic 2026).
+ */
+object Animaciones {
+    var reducir by androidx.compose.runtime.mutableStateOf(false)
+
+    fun sistemaSinAnimaciones(c: android.content.Context) =
+        android.provider.Settings.Global.getFloat(c.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}
+
+/** Sin animaciones: lo pidió el usuario en Ajustes o Android las tiene quitadas (accesibilidad, como antes). Todo se queda quieto. */
 @Composable
 internal fun sinAnimaciones(): Boolean {
     val c = LocalContext.current
-    return remember { android.provider.Settings.Global.getFloat(c.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val sistema = remember { Animaciones.sistemaSinAnimaciones(c) }
+    return Animaciones.reducir || sistema
 }
 
 /**
@@ -53,18 +66,37 @@ fun Mascota(escena: Escena, tamano: Dp = 96.dp, modifier: Modifier = Modifier, e
         if (quieta || escena.fotogramas <= 1) return@LaunchedEffect
         while (true) { delay(escena.msPorFotograma); f = (f + 1) % escena.fotogramas }
     }
+    // Cada fotograma se dibuja una sola vez en una imagen de 32×32 y se reutiliza: en cada paso de
+    // la animación solo se pinta esa imagen ampliada (antes, cientos de rectángulos por fotograma).
+    val paso = (estirar * 3).toInt()
+    val imagen = remember(escena, f, paso) { fotograma(escena, f, paso) }
     Canvas(modifier.size(tamano).semantics { contentDescription = escena.descripcion }) {
-        val p = size.width / 32f
-        val px = HashMap<Long, Color>()
-        fun put(x: Int, y: Int, c: Color) { if (x in 0..31 && y in 0..31) px[x.toLong() shl 32 or (y.toLong() and 0xffffffff)] = c }
-        fun rect(x: Int, y: Int, w: Int, h: Int, c: Color) { for (i in 0 until w) for (j in 0 until h) put(x + i, y + j, c) }
-        dibujar(escena, f, estirar, ::put, ::rect)
-        for ((k, c) in px) {
-            val x = (k shr 32).toInt(); val y = (k and 0xffffffff).toInt()
-            drawRect(c, Offset(x * p, y * p), Size(p + 0.5f, p + 0.5f))
-        }
+        drawImage(imagen, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
     }
 }
+
+/** Fotogramas ya dibujados (32×32, unos 4 KB cada uno). Hay pocos: se guardan todos. */
+private val fotogramas = HashMap<Triple<Escena, Int, Int>, androidx.compose.ui.graphics.ImageBitmap>()
+
+private fun fotograma(escena: Escena, f: Int, paso: Int): androidx.compose.ui.graphics.ImageBitmap =
+    synchronized(fotogramas) {
+        fotogramas.getOrPut(Triple(escena, f, paso)) {
+            val px = HashMap<Long, Color>()
+            fun put(x: Int, y: Int, c: Color) { if (x in 0..31 && y in 0..31) px[x.toLong() shl 32 or (y.toLong() and 0xffffffff)] = c }
+            fun rect(x: Int, y: Int, w: Int, h: Int, c: Color) { for (i in 0 until w) for (j in 0 until h) put(x + i, y + j, c) }
+            dibujar(escena, f, paso / 3f, ::put, ::rect)
+            val bmp = androidx.compose.ui.graphics.ImageBitmap(32, 32)
+            val lienzo = androidx.compose.ui.graphics.Canvas(bmp)
+            val pincel = androidx.compose.ui.graphics.Paint()
+            for ((k, c) in px) {
+                val x = (k shr 32).toInt(); val y = (k and 0xffffffff).toInt()
+                pincel.color = c
+                lienzo.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 1f, pincel)
+            }
+            bmp
+        }
+    }
 
 private fun dibujar(e: Escena, f: Int, estirar: Float, put: (Int, Int, Color) -> Unit, rect: (Int, Int, Int, Int, Color) -> Unit) {
     fun cuerpo(dx: Int = 0, dy: Int = 0, ojos: String = "normal", brazoI: Int = 0, brazoD: Int = 0, pies: Int = 0, alargar: Int = 0) {
@@ -150,6 +182,18 @@ private fun dibujar(e: Escena, f: Int, estirar: Float, put: (Int, Int, Color) ->
         Escena.SALUDO -> cuerpo(ojos = if (f % 4 < 2) "feliz" else "normal", brazoD = listOf(2, 4, 2, 4)[f % 4])
         Escena.PENSAR -> { cuerpo(ojos = "concentrado", brazoD = 1); for (k in 0 until f % 4) rect(24 + k * 2, 8 - k, 1, 1, PICO) }
         Escena.SORPRESA -> cuerpo(dy = if (f == 1) -2 else 0, ojos = if (f >= 1) "sorpresa" else "normal", brazoI = if (f >= 1) 2 else 0, brazoD = if (f >= 1) 2 else 0)
+        // Versión nueva: salta con un megáfono dorado, ondas que salen y estrellitas.
+        Escena.ANUNCIO -> {
+            val dy = listOf(0, -1, 0, -1)[f % 4]
+            cuerpo(dx = -3, dy = dy, ojos = "feliz", brazoD = 3, brazoI = listOf(0, 2, 0, 2)[f % 4], pies = f)
+            val x = 22; val y = 13 + dy
+            rect(x, y + 1, 1, 2, METAL); rect(x + 1, y, 1, 4, ORO); rect(x + 2, y - 1, 1, 6, ORO); rect(x + 3, y - 2, 1, 8, ORO)
+            rect(x + 1, y + 1, 1, 2, Color(0xFFFFE696))
+            if (f % 2 == 0) rect(x + 5, y, 1, 4, PICO) else rect(x + 7, y - 2, 1, 8, PICO)
+            listOf(4 to 5, 7 to 2, 26 to 3, 3 to 14).drop(f % 3).forEach { (ex, ey) ->
+                put(ex, ey, ORO); put(ex - 1, ey, ORO); put(ex + 1, ey, ORO); put(ex, ey - 1, ORO); put(ex, ey + 1, ORO)
+            }
+        }
         // Al arrastrar para refrescar: se estira hacia abajo y abre los ojos de sorpresa al final.
         Escena.CAER -> cuerpo(dy = -3 + (estirar * 3).toInt(), ojos = if (estirar > 0.9f) "sorpresa" else "normal",
             brazoI = 4, brazoD = 4, alargar = (estirar * 3).toInt())

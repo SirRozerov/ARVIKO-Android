@@ -51,6 +51,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         val app = application as ArvikoApp
+        if (savedInstanceState == null) app.abrirBaseEnSegundoPlano()
         // Con Telegram conectado, al abrir se leen solos los mensajes nuevos (si pasaron 15 minutos).
         if (savedInstanceState == null) arviko.app.telegram.Telegram.alAbrir(app)
         abrirConsulta(intent)
@@ -68,8 +69,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val d = androidx.compose.ui.platform.LocalDensity.current
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides (if (arviko.app.ui.ModoFacil.activo)
-                        androidx.compose.ui.unit.Density(d.density * arviko.app.ui.ModoFacil.ESCALA, d.fontScale * letra * arviko.app.ui.ModoFacil.LETRA)
-                    else androidx.compose.ui.unit.Density(d.density, d.fontScale * letra)),
+                        androidx.compose.ui.unit.Density(d.density * arviko.app.ui.ModoFacil.ESCALA, arviko.app.ui.letraTope(d.fontScale, letra * arviko.app.ui.ModoFacil.LETRA))
+                    else androidx.compose.ui.unit.Density(d.density, arviko.app.ui.letraTope(d.fontScale, letra))),
                 ) {
                     if (app.bloqueo.bloqueada) arviko.app.ui.PantallaBloqueo(app.bloqueo,
                         alPedirHuella = if (app.bloqueo.conHuella) ({ pedirHuella() }) else null)

@@ -53,7 +53,7 @@ fun PantallaImportar(app: ArvikoApp, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Encabezado("Importar", subtitulo = if (arviko.app.telegram.Telegram.disponible) "Lee las ofertas de tus grupos de Telegram."
-            else "Añade las ofertas de un grupo desde su exportación.")
+            else "Añade las ofertas de un grupo desde su exportación.", escena = Escena.BAILE, ayuda = Ayuda.IMPORTAR)
         arviko.app.telegram.Telegram.Bloque(app)
         if (!arviko.app.telegram.Telegram.ocultarJson) {
         Bloque("Cómo exportar", Iconos.Archivo) {

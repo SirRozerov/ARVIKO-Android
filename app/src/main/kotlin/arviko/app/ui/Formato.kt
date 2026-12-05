@@ -151,3 +151,6 @@ fun etiquetaDia(dia: Long?, hoy: LocalDate = LocalDate.now()): String {
         else -> FORMATO_DIA_LARGO.format(d).replaceFirstChar { it.uppercase() }
     }
 }
+
+/** El único precio del anuncio es el de una caja o bulto entero («malta caja 6000»). */
+fun porCaja(f: FilaOferta): Boolean = f.avisos.contains(arviko.motor.extraccion.ExtractorOfertas.AVISO_POR_CAJA)
