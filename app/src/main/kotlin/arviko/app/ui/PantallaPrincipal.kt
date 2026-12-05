@@ -193,8 +193,9 @@ private fun GuiaInicial(alTerminar: () -> Unit) {
 }
 
 /**
- * Versión nueva, dentro de la app: ARVIKO lo anuncia con su megáfono. Se comprueba al abrir (como
- * mucho una vez al día y solo con el aviso encendido) y sale una sola vez por versión: si se avisó
+ * Versión nueva, dentro de la app: ARVIKO lo anuncia con su megáfono. Se comprueba al abrir si pasaron
+ * más de [arviko.app.AvisoVersion.HORAS_ENTRE_COMPROBACIONES] horas (antes era una vez al día y una versión
+ * publicada por la tarde no se veía hasta el día siguiente; decisión del proyecto, 5 dic 2026), solo con el aviso encendido, y sale una sola vez por versión: si se avisó
  * por notificación o aquí, no se repite. Decisión del proyecto (4 dic 2026).
  */
 @Composable
@@ -203,9 +204,9 @@ private fun AvisoVersionNueva(app: ArvikoApp) {
     var nueva by remember { mutableStateOf<arviko.datos.EstadoActualizacion.Nueva?>(null) }
     LaunchedEffect(Unit) {
         if (!app.ajustes.avisoVersion) return@LaunchedEffect
-        val hoy = java.time.LocalDate.now().toEpochDay()
-        if (app.ajustes.ultimaComprobacionVersion == hoy) {
-            // Ya se preguntó hoy (la notificación diaria o una apertura anterior): se usa lo guardado.
+        val ahora = System.currentTimeMillis() / 1000
+        if (ahora - app.ajustes.ultimaComprobacionVersion < arviko.app.AvisoVersion.HORAS_ENTRE_COMPROBACIONES * 3600) {
+            // Se preguntó hace poco (el aviso en segundo plano o una apertura anterior): se usa lo guardado.
             val pendiente = app.ajustes.versionPendiente
             if (pendiente != null && pendiente != app.ajustes.versionVistaEnApp)
                 nueva = arviko.datos.EstadoActualizacion.Nueva(pendiente, app.ajustes.enlacePendiente ?: arviko.datos.Actualizaciones.URL_LANZAMIENTOS)
@@ -214,7 +215,7 @@ private fun AvisoVersionNueva(app: ArvikoApp) {
         val instalada = runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: return@LaunchedEffect
         val e = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { arviko.app.comprobarActualizacion(instalada) }
         if (e is arviko.datos.EstadoActualizacion.NoSePudo) return@LaunchedEffect
-        app.ajustes.ultimaComprobacionVersion = hoy
+        app.ajustes.ultimaComprobacionVersion = ahora
         if (e is arviko.datos.EstadoActualizacion.Nueva) {
             app.ajustes.versionPendiente = e.version; app.ajustes.enlacePendiente = e.enlace
             if (e.version != app.ajustes.versionVistaEnApp) nueva = e
@@ -243,7 +244,7 @@ private fun AvisoVersionNueva(app: ArvikoApp) {
         confirmButton = {
             Column(Modifier.fillMaxWidth()) {
                 val ancho = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                androidx.compose.material3.Button(onClick = { actualizando = n; cerrar() }, modifier = ancho) { Text("Actualizar ahora") }
+                androidx.compose.material3.Button(onClick = { actualizando = n; cerrar() }, modifier = ancho) { Text("Descargar la versión nueva") }
                 androidx.compose.material3.TextButton(onClick = { abrirGithub(n.enlace); cerrar() }, modifier = ancho) { Text("Ir a GitHub") }
                 androidx.compose.material3.TextButton(onClick = ::cerrar, modifier = ancho) { Text("Ahora no") }
             }

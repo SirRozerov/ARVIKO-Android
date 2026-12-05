@@ -64,15 +64,32 @@ class RepositorioCompras(
             return TotalLista(porMoneda, pendientes.size - conPrecio.size)
         }
 
-        /** Texto para compartir la lista (WhatsApp, SMS…), sin teléfonos ni enlaces. */
-        fun textoLista(lista: List<ElementoListaEntidad>, formato: (Double) -> String): String = buildString {
-            appendLine("Lista de la compra (ARVIKO)")
-            lista.filter { !it.hecho }.forEach { e ->
-                val precio = e.precioCentimos?.let { " · " + formato(it / 100.0) + " " + (e.moneda ?: "") } ?: ""
-                appendLine("• " + (if (e.unidades > 1) "${e.unidades} × " else "") + e.producto + precio)
+        /**
+         * Texto para compartir por WhatsApp o Telegram (0.19): agrupado por dónde se compra, con casillas
+         * para ir marcando, el precio de cada cosa (por las unidades) y el total por moneda.
+         * Sin teléfonos ni enlaces: solo lo que ya se ve en la lista. [nombre] da forma al producto.
+         */
+        fun textoLista(lista: List<ElementoListaEntidad>, formato: (Double) -> String, nombre: (String) -> String = { it }): String = buildString {
+            val pendientes = lista.filter { !it.hecho }
+            appendLine("🛒 *Lista de la compra*")
+            appendLine("${pendientes.sumOf { it.unidades }} cosas")
+            pendientes.groupBy { it.grupo.ifBlank { "Otros" } }.forEach { (grupo, cosas) ->
+                appendLine()
+                appendLine("📍 *${grupo.trim()}*")
+                cosas.forEach { e ->
+                    val precio = e.precioCentimos?.let { " — " + formato(it / 100.0 * e.unidades) + " " + (e.moneda ?: "") } ?: " — sin precio"
+                    appendLine("☐ " + (if (e.unidades > 1) "${e.unidades} × " else "") + nombre(e.producto) + precio.trimEnd())
+                }
             }
             val t = total(lista)
-            if (t.porMoneda.isNotEmpty()) append("Total estimado: " + t.porMoneda.entries.joinToString(" + ") { formato(it.value) + " " + it.key })
+            if (t.porMoneda.isNotEmpty()) {
+                appendLine()
+                append("💰 *Total:* " + t.porMoneda.entries.joinToString(" + ") { formato(it.value) + " " + it.key })
+                if (t.sinPrecio > 0) append(" (+${t.sinPrecio} sin precio)")
+                appendLine()
+            }
+            appendLine()
+            append("Hecha con ARVIKO Shop")
         }.trim()
     }
 
@@ -108,4 +125,22 @@ class RepositorioCompras(
         f.producto, f.precioCentimos, motivo, ahora().epochSecond))
     suspend fun ocultas() = dao.ocultas()
     suspend fun mostrar(o: OfertaOcultaEntidad) = dao.mostrar(o.grupoId, o.mensajeIdOrigen, o.indice)
+
+    /**
+     * «Mal leída» (0.19): los ejemplos marcados, en texto, para que la persona los comparta A MANO si
+     * quiere ayudar a mejorar el lector. Lleva el texto del anuncio tal como lo guarda la app (ya sin
+     * teléfonos, enlaces ni nombres) y nunca el nombre del grupo. Nada sale del teléfono solo.
+     */
+    suspend fun textoMalLeidas(formato: (Double) -> String): String = buildString {
+        val lista = dao.ocultas()
+        appendLine("Anuncios mal leídos por ARVIKO Shop (${lista.size})")
+        lista.forEachIndexed { i, o ->
+            appendLine()
+            appendLine("${i + 1}. ${o.motivo}: ${o.producto}" + (o.precioCentimos?.let { " · " + formato(it / 100.0) } ?: " · sin precio"))
+            dao.textoDe(o.grupoId, o.mensajeIdOrigen)?.takeIf { it.isNotBlank() }?.let { t ->
+                appendLine("   Oferta nº ${o.indice + 1} del anuncio:")
+                t.take(1500).lines().forEach { appendLine("   | $it") }
+            }
+        }
+    }.trim()
 }

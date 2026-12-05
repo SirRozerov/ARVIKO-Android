@@ -154,3 +154,41 @@ fun etiquetaDia(dia: Long?, hoy: LocalDate = LocalDate.now()): String {
 
 /** El único precio del anuncio es el de una caja o bulto entero («malta caja 6000»). */
 fun porCaja(f: FilaOferta): Boolean = f.avisos.contains(arviko.motor.extraccion.ExtractorOfertas.AVISO_POR_CAJA)
+
+/** Palabras que la base guarda sin tilde y que en pantalla la llevan. */
+private val CON_TILDE = mapOf("telefono" to "teléfono", "azucar" to "azúcar", "cafe" to "café", "jabon" to "jabón",
+    "champu" to "champú", "platano" to "plátano", "atun" to "atún", "pure" to "puré", "lampara" to "lámpara",
+    "bateria" to "batería", "electrica" to "eléctrica", "electrico" to "eléctrico", "maiz" to "maíz",
+    "chicharos" to "chícharos", "audifonos" to "audífonos", "jamon" to "jamón", "salmon" to "salmón",
+    "limon" to "limón", "melon" to "melón", "algodon" to "algodón", "colchon" to "colchón", "fogon" to "fogón",
+    "presion" to "presión", "higado" to "hígado",
+    "movil" to "móvil", "energia" to "energía", "estacion" to "estación", "dolar" to "dólar")
+private val MARCAS = mapOf("iphone" to "iPhone", "samsung" to "Samsung", "galaxy" to "Galaxy", "xiaomi" to "Xiaomi",
+    "redmi" to "Redmi", "poco" to "Poco", "moto" to "Moto", "motorola" to "Motorola", "huawei" to "Huawei", "honor" to "Honor",
+    "tecno" to "Tecno", "infinix" to "Infinix", "oppo" to "Oppo", "vivo" to "Vivo", "realme" to "Realme", "nokia" to "Nokia",
+    "zte" to "ZTE", "alcatel" to "Alcatel", "itel" to "Itel", "pixel" to "Pixel", "oneplus" to "OnePlus", "note" to "Note",
+    "pro" to "Pro", "max" to "Max", "plus" to "Plus", "ultra" to "Ultra", "lite" to "Lite", "play" to "Play")
+
+private val ADJETIVOS = setOf("negro", "negra", "rojo", "roja", "blanco", "blanca", "colorado", "colorada", "amarillo",
+    "amarilla", "molido", "molida", "importado", "importada", "pequeño", "pequeña")
+
+/**
+ * Nombre de producto para la pantalla: «frijoles negro» → «Frijoles negros», «telefono samsung a15» →
+ * «Teléfono Samsung A15». La base guarda la forma sin tildes y la variante en singular para comparar.
+ */
+fun nombreProducto(p: String): String {
+    val palabras = p.split(' ').filter { it.isNotEmpty() }
+    if (palabras.isEmpty()) return p
+    val plural = palabras[0].length > 3 && palabras[0].endsWith("s")
+    val salida = palabras.mapIndexed { i, w ->
+        when {
+            w in MARCAS && palabras[0] == "telefono" -> MARCAS.getValue(w)
+            w.any(Char::isDigit) && w.any(Char::isLetter) && palabras[0] == "telefono" -> w.uppercase()
+            w in CON_TILDE -> CON_TILDE.getValue(w)
+            // La variante concuerda con el nombre: «frijoles negro» → «frijoles negros».
+            i == 1 && plural && w in ADJETIVOS -> w + "s"
+            else -> w
+        }
+    }
+    return salida.joinToString(" ").replaceFirstChar { it.uppercase() }
+}

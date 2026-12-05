@@ -211,11 +211,13 @@ class Canonizador(
             // Palabras funcionales frecuentes que quedan a un error de algún producto.
             "hasta", "desde", "entre", "sobre", "donde", "cuando", "porque", "tambien", "todos", "todas", "pocos",
             "pocas", "buena", "bueno", "buenas", "cambio", "precio", "bateria", "cargo", "carga", "pasta", "costo",
-            "cuesta", "ahora", "llega", "llegan", "mañana", "quiero", "busco", "compro", "cambiar", "regalo",
+            "cuesta", "champ", "ahora", "llega", "llegan", "mañana", "quiero", "busco", "compro", "cambiar", "regalo",
             // Quedan a un error de productos del léxico ampliado («calle» → «cable», «ventas» → «vendas»).
             "calle", "calles", "ventas", "table", "tablas", "juego", "juegos", "cables", "papeles", "vende", "venden",
             "pilar", "panes", "tienes", "tiene", "salsas", "media", "medio", "cajas", "pintar", "tenia", "talle",
             "huecos", "hueco", "hielo", "tintas",
+            // Falsas correcciones vistas con datos reales de la 0.18 (5 dic 2026): «colgador» → cargador, «cansado» → candado.
+            "colgador", "colgadores", "motor", "motores", "cansado", "cansada", "cansados", "cansadas",
             // Quedan a un error de «sazón», «caldo» o «contramuslo».
             "salon", "salones", "razon", "calor", "calvo", "calzo", "hueso", "huesos", "huesitos",
             // Correcciones erróneas vistas en datos reales (0.10): «talla»→toalla, «gasolina»→gallina…

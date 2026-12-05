@@ -64,7 +64,7 @@ fun PantallaLista(app: ArvikoApp, modifier: Modifier = Modifier) {
         Row(mod.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(e.hecho, { v -> alcance.launch { app.compras.marcar(e.id, v); recargar() } })
             Column(Modifier.weight(1f)) {
-                Text((if (e.unidades > 1) "${e.unidades} × " else "") + e.producto.replaceFirstChar { it.uppercase() },
+                Text((if (e.unidades > 1) "${e.unidades} × " else "") + nombreProducto(e.producto),
                     style = MaterialTheme.typography.titleMedium,
                     textDecoration = if (e.hecho) TextDecoration.LineThrough else null,
                     color = if (e.hecho) c.onSurfaceVariant else c.onSurface)
@@ -115,7 +115,7 @@ fun PantallaLista(app: ArvikoApp, modifier: Modifier = Modifier) {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                 if (lista.any { it.hecho }) TextButton(onClick = { alcance.launch { app.compras.quitarHechos(); recargar() } }) { Text("Quitar lo comprado") }
                 Button(onClick = {
-                    val texto = RepositorioCompras.textoLista(lista, ::importe)
+                    val texto = RepositorioCompras.textoLista(lista, ::importe, ::nombreProducto)
                     runCatching {
                         contexto.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), "Compartir lista"))
                     }

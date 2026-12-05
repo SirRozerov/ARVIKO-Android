@@ -7,7 +7,8 @@
 # Solo sube desde ~/Proyectos/ARVIKO-publico (un único historial limpio). Nunca desde la carpeta de
 # trabajo ni desde la copia antigua ARVIKO-github (su historial no es publicable).
 #
-# Uso: ./scripts/subir-version.sh 0.17.7 ["Notas de la versión"]
+# Uso: ./scripts/subir-version.sh 0.18.1 [archivo-de-novedades.md | "Notas de la versión"]
+#   Las notas completas las arma scripts/notas-release.sh (secciones, instalación, SHA-256, aviso).
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 VERSION="${1:?Indica la versión, p. ej. 0.17.7}"
@@ -40,18 +41,16 @@ echo "4/5 Subiendo el código…"
 git -C "$COPIA" push -u origin main
 
 PUBLICO="$(mktemp -d)/ARVIKO-Shop-beta-$VERSION.apk"; cp "$APK" "$PUBLICO"
-SHA="$(sha256sum "$PUBLICO" | cut -d' ' -f1)"
-NOTAS_COMPLETAS="$NOTAS
-
-**Descarga:** ARVIKO-Shop-beta-$VERSION.apk (Android 7+, 64 bits)
-**SHA-256:** \`$SHA\`
-
-ARVIKO Shop usa la API de Telegram, pero es una app independiente: no es de Telegram ni está afiliada ni respaldada por Telegram."
+# Novedades: un archivo (lo que deja lista.sh) o, por compatibilidad, el texto tal cual.
+CAMBIOS="$(mktemp)"
+if [ -f "$NOTAS" ]; then cp "$NOTAS" "$CAMBIOS"; else printf '%s\n' "$NOTAS" > "$CAMBIOS"; fi
+NOTAS_COMPLETAS="$(mktemp)"
+"$RAIZ/scripts/notas-release.sh" "$VERSION" "$CAMBIOS" "$PUBLICO" > "$NOTAS_COMPLETAS"
 echo "5/5 Publicando la versión v$VERSION-prueba con el APK…"
 if "$GH" release view "v$VERSION-prueba" -R "$REPO" >/dev/null 2>&1; then
   echo "La versión v$VERSION-prueba ya existía: no la toco."
 else
   (cd "$COPIA" && "$GH" release create "v$VERSION-prueba" "$PUBLICO" -R "$REPO" \
-     --title "ARVIKO Shop beta $VERSION" --prerelease --notes "$NOTAS_COMPLETAS")
+     --title "ARVIKO Shop beta $VERSION" --prerelease --notes-file "$NOTAS_COMPLETAS")
 fi
 echo "Listo: https://github.com/$REPO/releases/tag/v$VERSION-prueba"

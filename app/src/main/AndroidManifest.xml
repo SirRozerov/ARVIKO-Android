@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   INTERNET solo para «Buscar actualizaciones» (Ajustes): una petición a GitHub cuando el usuario
-  pulsa el botón, sin datos del usuario, y para descargar el APK si pulsa «Actualizar ahora».
+  pulsa el botón, sin datos del usuario. La descarga del APK la hace el navegador (sin permiso de instalar apps).
   Nada más usa la red. Sin tráfico sin cifrar.
   allowBackup=false: los datos de los grupos no viajan a copias de seguridad.
 -->
@@ -10,9 +10,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Alertas: notificaciones locales cuando aparece una oferta que se buscaba. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- «Actualizar ahora»: abrir el instalador de Android con el APK descargado y comprobado.
-         Android pide permiso a la persona la primera vez y siempre pide tocar «Instalar». -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".ArvikoApp"
@@ -38,16 +35,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Entrega el APK de «Actualizar ahora» al instalador de Android (solo esa carpeta, solo lectura). -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.actualizacion"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/actualizacion_rutas" />
-        </provider>
     </application>
 
     <!-- Para abrir el mensaje original en Telegram («Contactar») en Android 11+. -->

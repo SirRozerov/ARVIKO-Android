@@ -50,7 +50,7 @@ fun PantallaComparar(app: ArvikoApp, producto: String, alVolver: () -> Unit, mod
                 IconButton(onClick = alVolver) { Icon(Iconos.Atras, contentDescription = "Volver") }
                 Column(Modifier.padding(start = 4.dp)) {
                     Text("Comparar", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant)
-                    Text(producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineSmall)
+                    Text(nombreProducto(producto), style = MaterialTheme.typography.headlineSmall)
                 }
             }
         }

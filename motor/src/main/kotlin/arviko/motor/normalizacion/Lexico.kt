@@ -45,7 +45,10 @@ class Lexico(entradas: List<EntradaLexico>) {
         val PREDETERMINADO = Lexico(listOf(
             EntradaLexico("pechuga de pollo", "alimentos", setOf("pechuga", "pechugas", "pechuga de pollo", "pechugas de pollo")),
             EntradaLexico("muslo de pollo", "alimentos", setOf("muslo", "muslos", "muslo de pollo", "muslos de pollo", "cuartos de pollo",
-                "contramuslo", "contramuslos", "muslo y contramuslo", "muslos y contramuslos")),
+                "muslo y contramuslo", "muslos y contramuslos", "muslos con contramuslos")),
+            // El contramuslo es otro corte (prueba real de la 0.18, 5 dic 2026): no se mezcla con el muslo.
+            EntradaLexico("contramuslo de pollo", "alimentos", setOf("contramuslo", "contramuslos", "contramuslo de pollo",
+                "contramuslos de pollo", "contra muslo", "contra muslos")),
             EntradaLexico("pollo", "alimentos", setOf("pollo", "pollos", "pollo entero")),
             EntradaLexico("gallina", "alimentos", setOf("gallina", "gallinas")),
             EntradaLexico("arroz", "alimentos", setOf("arroz"), setOf("integral", "precocido", "importado")),
@@ -76,9 +79,13 @@ class Lexico(entradas: List<EntradaLexico>) {
             EntradaLexico("cloro", "limpieza", setOf("cloro", "lejia")),
             EntradaLexico("papel higienico", "limpieza", setOf("papel higienico", "papel sanitario")),
             EntradaLexico("champu", "aseo_personal", setOf("champu", "shampoo")),
-            EntradaLexico("pasta dental", "aseo_personal", setOf("pasta dental", "crema dental")),
+            EntradaLexico("pasta dental", "aseo_personal", setOf("pasta dental", "crema dental", "pasta de dientes", "pasta de diente", "pasta dientes")),
             EntradaLexico("desodorante", "aseo_personal", setOf("desodorante")),
-            EntradaLexico("telefono", "telefonia", setOf("telefono", "celular", "movil", "iphone", "samsung", "xiaomi", "redmi", "motorola")),
+            // «recarga móvil», «saldo móvil»: saldo para el teléfono, no un teléfono (datos reales de la 0.18).
+            EntradaLexico("recarga movil", "telefonia", setOf("recarga movil", "recargas moviles", "recarga", "recargas", "saldo movil")),
+            EntradaLexico("telefono", "telefonia", setOf("telefono", "celular", "movil", "iphone", "samsung", "xiaomi", "redmi", "motorola",
+                // Motorola: «moto g play 2023» es un teléfono, no una moto (datos reales de la 0.18).
+                "moto g", "moto e", "moto edge", "moto x", "moto z")),
             EntradaLexico("cargador", "telefonia", setOf("cargador", "cargadores")),
             EntradaLexico("audifonos", "telefonia", setOf("audifonos", "auriculares")),
             EntradaLexico("lavadora", "electrodomesticos", setOf("lavadora")),
@@ -160,6 +167,8 @@ class Lexico(entradas: List<EntradaLexico>) {
                 "disco externo", "discos externos", "disco ssd", "discos ssd")),
             EntradaLexico("cuchillos", "hogar", setOf("cuchillo", "cuchillos", "juego de cuchillos", "juegos de cuchillos")),
             EntradaLexico("motorina", "vehiculos", setOf("motorina", "motorinas", "moto electrica", "motos electricas")),
+            // «motos de gasolina» es una moto, no gasolina (datos reales de la 0.18, 5 dic 2026).
+            EntradaLexico("moto", "vehiculos", setOf("moto", "motos", "motocicleta", "motocicletas", "moto de gasolina", "motos de gasolina")),
             // Ungüentos de farmacia: «mentol para los huesos» no es comida (prueba real de la 0.10).
             EntradaLexico("vaporu", "medicamentos", setOf("vaporu", "vaporub", "vaporrub", "vick vaporub", "vaporu vick")),
             // Preparados «de pollo», «de queso»: el preparado, no el pollo (prueba real de la 0.4).
@@ -206,7 +215,7 @@ class Lexico(entradas: List<EntradaLexico>) {
             EntradaLexico("culeros", "aseo_personal", setOf("culero", "culeros", "panal", "panales", "pañal", "pañales"), setOf("adulto", "adultos")),
             EntradaLexico("toallas sanitarias", "aseo_personal", setOf("intima", "intimas", "protectores diarios", "toalla sanitaria", "toallas sanitarias")),
             EntradaLexico("toallitas humedas", "aseo_personal", setOf("toallita humeda", "toallitas", "toallitas humedas")),
-            EntradaLexico("crema de piel", "aseo_personal", setOf("alicia", "bibra care", "bibracare", "crema corporal", "crema de piel", "crema hidratante", "crema natural", "crema piel", "cremas de piel", "natural wonder", "xtra care")),
+            EntradaLexico("crema de piel", "aseo_personal", setOf("alicia", "bibra care", "bibracare", "crema corporal", "crema de piel", "crema d piel", "crema hidratante", "crema natural", "crema piel", "cremas de piel", "natural wonder", "xtra care")),
             EntradaLexico("crema de peinar", "aseo_personal", setOf("crema de peinar", "crema para peinar", "crema peinadora", "crema peinar", "cremas de peinar")),
             EntradaLexico("crema de afeitar", "aseo_personal", setOf("crema afeitar", "crema de afeitar", "espuma de afeitar")),
             EntradaLexico("gel de baño", "aseo_personal", setOf("gel baño", "gel de baño", "gel de ducha")),

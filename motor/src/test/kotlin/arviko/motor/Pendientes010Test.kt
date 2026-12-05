@@ -38,7 +38,7 @@ class Pendientes010Test {
 
     @Test fun `8 - movil solo en su linea es el contacto, no un telefono en venta`() {
         assertTrue(os("Arroz 5 kg 3000 cup\nmovil").none { it.producto == "telefono" })
-        assertEquals("telefono", os("Vendo movil Samsung A15 180 usd").single().producto)
+        assertEquals("telefono", os("Vendo movil Samsung A15 180 usd").single().productoBase)
     }
 }
 

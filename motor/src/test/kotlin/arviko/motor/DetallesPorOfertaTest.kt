@@ -30,9 +30,9 @@ class DetallesPorOfertaTest {
             Ofertamos además combos para el exterior
             Domicilio gratis y rápido
         """.trimIndent())
-        assertEquals(listOf("Domicilio gratis a partir de 2 paquetes"), d["salchichas"])
-        assertEquals(listOf("Domicilio gratis a partir de 3 lb"), d["picadillo"])
-        assertEquals(listOf("Domicilio gratis"), d["aceite"])
+        assertEquals(listOf("Paquete", "Domicilio gratis a partir de 2 paquetes"), d["salchichas"])
+        assertEquals(listOf("Por peso", "Domicilio gratis a partir de 3 lb"), d["picadillo"])
+        assertEquals(listOf("Pomo", "Domicilio gratis"), d["aceite"])
     }
 
     @Test fun `pago general y garantia propia`() {

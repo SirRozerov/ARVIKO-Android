@@ -36,7 +36,8 @@ class ListasConTituloTest {
             -Picadillo de pollo en 780 la libra con domicilio por 5 libras.
         """.trimIndent())
         assertEquals(listOf(9100.0, 4100.0, 4400.0, 780.0), os.map { it.precio!!.valor })
-        assertEquals(listOf("muslo de pollo", "muslo de pollo", "muslo de pollo", "picadillo"), os.map { it.producto })
+        // Los contramuslos son su propio producto desde la 0.18.1 (prueba real, 5 dic 2026).
+        assertEquals(listOf("muslo de pollo", "contramuslo de pollo", "muslo de pollo", "picadillo"), os.map { it.producto })
     }
 
     @Test fun `una linea sin precio que dice si hay o no se conserva`() {

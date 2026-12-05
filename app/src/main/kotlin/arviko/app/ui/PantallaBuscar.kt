@@ -284,7 +284,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                         IconButton(onClick = { app.tareas.avisos = emptyList() }) { Icon(Iconos.Cerrar, "Cerrar alertas", Modifier.size(16.dp)) }
                     }
                     app.tareas.avisos.forEach { a ->
-                        Text("${a.oferta.producto.replaceFirstChar { it.uppercase() }}: " +
+                        Text("${nombreProducto(a.oferta.producto)}: " +
                             (unitarioCorto(a.oferta)?.takeIf { a.alerta.porUnidad } ?: "${importeTexto(a.oferta)} ${monedaTexto(a.oferta)}") +
                             " · ${grupoCorto(a.oferta.grupo)}", style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.fillMaxWidth().clickable { estado.abierta = a.oferta }.padding(vertical = 4.dp))
@@ -419,7 +419,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                     Surface(color = colores.surfaceContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(fp.producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, color = colores.onSurfaceVariant)
+                                Text(nombreProducto(fp.producto), style = MaterialTheme.typography.titleMedium, color = colores.onSurfaceVariant)
                                 Text("Ya no disponible: el anuncio se borró" + (fp.precioCentimos?.let { " · era ${importe(it / 100.0)} ${fp.moneda ?: ""}" } ?: ""),
                                     style = MaterialTheme.typography.bodySmall, color = colores.error)
                             }
@@ -656,7 +656,7 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
 private fun DatosOferta(f: FilaOferta, veces: Int, modifier: Modifier) {
     val colores = MaterialTheme.colorScheme
     Column(modifier) {
-        Text(f.producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, maxLines = 2,
+        Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleMedium, maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         RepositorioOfertas.accionDivisa(f)?.let { accion ->
             Text(accion, style = MaterialTheme.typography.labelMedium,

@@ -96,7 +96,7 @@ class ExtraccionTest {
 
     @Test fun `especificaciones tecnicas no son precios`() {
         val r = o("Vendo celular Samsung A15 128 GB en 180 USD, con cargador.")
-        assertEquals("telefono", r.producto)
+        assertEquals("telefono samsung a15", r.producto)
         assertEquals(180.0, r.precio?.valor)
         assertEquals(Moneda.USD, r.moneda)
         assertEquals(250.0, o("iPhone 11 64GB 250 usd").precio?.valor)

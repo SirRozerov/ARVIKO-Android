@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -217,7 +219,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 alertas.forEach { a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val valor = if (a.porUnidad && Peso.librasEnListas) a.valor * Peso.KG_POR_LB else a.valor
-                        Text("${a.producto.replaceFirstChar { it.uppercase() }}: si ${if (a.sentido == "BAJA") "baja" else "sube"} de " +
+                        Text("${nombreProducto(a.producto)}: si ${if (a.sentido == "BAJA") "baja" else "sube"} de " +
                             "%,.0f".format(valor) + " CUP" + if (a.porUnidad) " por unidad de peso" else "",
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = { alcance.launch { app.compras.borrarAlerta(a.id); alertas = app.compras.alertas() } }) { Text("Quitar") }
@@ -226,14 +228,29 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             }
 
             if (ocultas.isNotEmpty()) Bloque("Ofertas ocultas (${ocultas.size})", Iconos.Ocultar) {
-                Text("Las que marcaste con «Esto está mal». Se guardan como ejemplos para mejorar la lectura de anuncios.",
+                Text("Las que marcaste con «Esto está mal». Se guardan solo en tu teléfono como ejemplos para mejorar la lectura de anuncios.",
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
                 ocultas.take(20).forEach { o ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(o.producto.replaceFirstChar { it.uppercase() } + (o.precioCentimos?.let { " · " + "%,.0f".format(it / 100.0) } ?: ""),
-                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(nombreProducto(o.producto) + (o.precioCentimos?.let { " · " + "%,.0f".format(it / 100.0) } ?: ""),
+                                style = MaterialTheme.typography.bodyMedium)
+                            Text(o.motivo.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                        }
                         TextButton(onClick = { alcance.launch { app.compras.mostrar(o); ocultas = app.compras.ocultas() } }) { Text("Mostrar") }
                     }
+                }
+                // Compartir a mano (WhatsApp, Telegram, correo…) para ayudar a mejorar ARVIKO. Nunca se envía solo.
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    alcance.launch {
+                        val texto = app.compras.textoMalLeidas { "%,.0f".format(it) }
+                        runCatching {
+                            contexto.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, texto), "Enviar ejemplos"))
+                        }
+                    }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 6.dp)) {
+                    androidx.compose.material3.Icon(Iconos.Compartir, null, Modifier.size(18.dp)); Text("  Enviar ejemplos para mejorar ARVIKO")
                 }
             }
 
@@ -326,11 +343,9 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
         SeccionAjustes("Acerca de", null, "version actualizaciones fallo sugerir github apoyar donar", filtro, abierta, { abierta = it }) {
             Bloque("Versión", null) {
                 val version = remember { runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: "?" }
-                Text("ARVIKO $version", style = MaterialTheme.typography.bodyLarge)
-                var estadoAct by remember { mutableStateOf<arviko.datos.EstadoActualizacion?>(null) }
-                var comprobando by remember { mutableStateOf(false) }
+                TarjetaVersion(version)
                 var aviso by remember { mutableStateOf(app.ajustes.avisoVersion) }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("Avisarme de versiones nuevas", style = MaterialTheme.typography.bodyLarge)
                         Text("Una vez al día ARVIKO pregunta a GitHub cuál es la última versión, sin enviar ningún dato tuyo.",
@@ -339,31 +354,6 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                     Switch(checked = aviso, onCheckedChange = {
                         aviso = it; app.ajustes.avisoVersion = it; arviko.app.AvisoVersion.programar(contexto, it)
                     })
-                }
-                Button(onClick = {
-                    comprobando = true
-                    alcance.launch {
-                        estadoAct = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { arviko.app.comprobarActualizacion(version) }
-                        comprobando = false
-                    }
-                }, enabled = !comprobando, modifier = Modifier.padding(top = 8.dp)) { Text(if (comprobando) "Comprobando…" else "Buscar actualizaciones") }
-                when (val e = estadoAct) {
-                    is arviko.datos.EstadoActualizacion.Nueva -> {
-                        Text("Hay una versión nueva: ${e.version}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
-                        var actualizar by remember { mutableStateOf(false) }
-                        Button(onClick = { actualizar = true }) { Text("Actualizar ahora") }
-                        TextButton(onClick = {
-                            runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(e.enlace))) }
-                        }) { Text("Ir a GitHub") }
-                        if (actualizar) ActualizarAhora(e.version, alGithub = {
-                            runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(e.enlace))) }
-                        }) { actualizar = false }
-                    }
-                    arviko.datos.EstadoActualizacion.AlDia -> Text("Tienes la última versión.", style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp))
-                    is arviko.datos.EstadoActualizacion.NoSePudo -> Text("No se pudo comprobar: ${e.motivo}.", style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp))
-                    null -> {}
                 }
                 Text("ARVIKO Shop usa la API de Telegram y forma parte del ecosistema de Telegram, pero es una app independiente: no es de Telegram ni está afiliada ni respaldada por Telegram.",
                 style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
@@ -375,8 +365,10 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 Text("¿Encontraste un fallo o quieres una función nueva?", style = MaterialTheme.typography.bodyLarge)
                 Text("Abre el perfil de quien hace ARVIKO en el navegador. La app no envía ningún dato.",
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
-                androidx.compose.material3.OutlinedButton(onClick = { abrir(arviko.app.Enlaces.CONTACTO) }, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Reportar un fallo o sugerir una función")
+                androidx.compose.material3.OutlinedButton(onClick = { abrir(arviko.app.Enlaces.CONTACTO) },
+                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+                    androidx.compose.material3.Icon(Iconos.Mensaje, null, Modifier.size(18.dp))
+                    Text("  Reportar un fallo o sugerir una función")
                 }
                 arviko.app.Enlaces.DONAR?.let { url ->
                     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colores.outlineVariant)
@@ -517,9 +509,22 @@ internal fun SeccionAjustes(titulo: String, icono: androidx.compose.ui.graphics.
                 verticalAlignment = Alignment.CenterVertically) {
                 if (icono != null) androidx.compose.material3.Icon(icono, null, tint = c.secondary, modifier = Modifier.padding(end = 12.dp))
                 Text(titulo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Icon(if (abiertaAhora) Iconos.Arriba else Iconos.Abajo, null, tint = c.onSurfaceVariant)
+                // La flecha gira al abrir; el contenido se despliega solo hacia abajo (antes entraba
+                // también desde la izquierda y se veía raro; prueba real de la 0.18, 5 dic 2026).
+                val quieto = sinAnimaciones()
+                val giro by androidx.compose.animation.core.animateFloatAsState(if (abiertaAhora) 180f else 0f,
+                    if (quieto) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220), label = "flecha")
+                androidx.compose.material3.Icon(Iconos.Abajo, null, tint = c.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = giro })
             }
-            androidx.compose.animation.AnimatedVisibility(abiertaAhora) {
+            val quieto = sinAnimaciones()
+            androidx.compose.animation.AnimatedVisibility(abiertaAhora,
+                enter = if (quieto) androidx.compose.animation.EnterTransition.None
+                    else androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(240), expandFrom = Alignment.Top) +
+                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, delayMillis = 60)),
+                exit = if (quieto) androidx.compose.animation.ExitTransition.None
+                    else androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200), shrinkTowards = Alignment.Top) +
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
                 Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { contenido() }
             }
         }

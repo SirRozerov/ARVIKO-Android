@@ -367,7 +367,7 @@ fun PantallaTendencias(app: ArvikoApp, modifier: Modifier = Modifier) {
         // Estilo nuevo: el producto que más bajó, en grande, y un consejo de ARVIKO.
         if (nuevo && bajada != null) item {
             val s = destacado?.let(::enUnidadElegida)
-            Bloque(bajada.producto.replaceFirstChar { it.uppercase() }, Iconos.Tendencias) {
+            Bloque(nombreProducto(bajada.producto), Iconos.Tendencias) {
                 val k = if (bajada.unidad.endsWith("kg") && Peso.librasEnListas) Peso.KG_POR_LB else 1.0
                 val unidad = if (k != 1.0) bajada.unidad.replace("kg", "lb") else bajada.unidad
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -402,7 +402,7 @@ fun PantallaTendencias(app: ArvikoApp, modifier: Modifier = Modifier) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     FilterChip(producto == ca.producto, { producto = if (producto == ca.producto) null else ca.producto },
-                                        { Text(ca.producto.replaceFirstChar { it.uppercase() }) })
+                                        { Text(nombreProducto(ca.producto)) })
                                     val k = if (ca.unidad.endsWith("kg") && Peso.librasEnListas) Peso.KG_POR_LB else 1.0
                                     Text("${cupUnidad(ca.antes * k)} → ${cupUnidad(ca.ahora * k)} ${if (k != 1.0) ca.unidad.replace("kg", "lb") else ca.unidad}", style = MaterialTheme.typography.bodySmall,
                                         color = c.onSurfaceVariant)

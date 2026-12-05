@@ -90,7 +90,7 @@ fun MejorPrecio(f: FilaOferta, alAbrir: () -> Unit, modifier: Modifier = Modifie
             Mascota(Escena.SORPRESA, 60.dp)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text("MEJOR PRECIO", style = MaterialTheme.typography.labelLarge, color = verde, fontWeight = FontWeight.Bold)
-                Text(f.producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(precioPrincipal(f), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS), fontWeight = FontWeight.ExtraBold)
                 if (unitarioCorto(f) != null) importeTexto(f)?.let {
                     Text("$it ${monedaTexto(f)} en total", style = MaterialTheme.typography.bodySmall)
@@ -117,7 +117,7 @@ fun FilaCompacta(f: FilaOferta, maximo: Double?, esMejor: Boolean, alAbrir: () -
             Row(Modifier.weight(1f).clickable(onClickLabel = "Ver la oferta", onClick = alAbrir).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp)
                 .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(f.producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("${grupoCorto(f.grupo)} · ${fechaRelativa(f)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (proporcion != null) Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))

@@ -3,8 +3,8 @@
 # en el repositorio PÚBLICO con scripts/subir-version.sh (una sola vez por versión) y lo anota en el registro.
 # Nunca sube el APK de «ARVIKO + Telegram» (lleva claves). No guarda credenciales: usa la sesión de `gh`.
 #
-# Marcador (2 líneas):   0.12.1
-#                        Notas de la versión
+# Marcador (2 líneas):   0.18.1
+#                        ruta del archivo de novedades (lo escribe lista.sh; conserva el formato)
 # Arrancar:  nohup ~/Proyectos/ARVIKO-Android/scripts/vigilante-subida.sh >/dev/null 2>&1 &
 # Detener:   pkill -f vigilante-subida.sh
 set -uo pipefail

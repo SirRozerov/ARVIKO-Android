@@ -3,6 +3,8 @@ package arviko.datos
 import arviko.motor.busqueda.Consulta
 import arviko.motor.busqueda.InterpreteConsulta
 import arviko.motor.busqueda.Orden
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import java.time.LocalDate
 
 /**
@@ -50,8 +52,12 @@ class RepositorioOfertas(
             mensajes += "no se reconoció producto, categoría ni fecha en la consulta"
             return@withContext ResultadoBusquedaDatos(c, emptyList(), 0, mensajes)
         }
-        val fts = c.terminos.takeIf { it.isNotEmpty() }?.joinToString(" ") { "${it.replace("\"", "")}*" }
-        val filas = dao.buscarOfertas(
+        // Palabras sueltas: cada una con sus sinónimos («play» → «playstation», «ps4»). FTS4 no tiene OR
+        // fiable en todos los Android: se hace una consulta por combinación y se juntan.
+        val variantes = c.terminos.takeIf { it.isNotEmpty() }?.let { combinaciones(it.map(::sinonimos)) }
+        val fts = variantes?.first()?.joinToString(" ") { "${it.replace("\"", "")}*" }
+        val ftsExtra = variantes?.drop(1)?.map { v -> v.joinToString(" ") { "${it.replace("\"", "")}*" } }.orEmpty()
+        suspend fun consultar(f: String?) = dao.buscarOfertas(
             base = c.producto,
             canonico = null,
             categoria = c.categoria,
@@ -61,7 +67,7 @@ class RepositorioOfertas(
             desdeDia = c.desde?.toEpochDay(),
             hastaDia = c.hasta?.toEpochDay(),
             incluirAgotados = c.incluirNoDisponibles,
-            fts = fts,
+            fts = f,
             limite = 5_000,
             ocultarMedicamentos = c.ocultarMedicamentos,
             // En divisas lo que más se busca es quién COMPRA dólares (para cambiarlos por CUP):
@@ -69,19 +75,30 @@ class RepositorioOfertas(
             incluirCompras = c.incluirCompras || c.categoria == "divisas" || c.producto in DIVISAS_CANONICAS,
             // «pollo» encuentra también «muslo de pollo» y «pechuga de pollo» (3 dic 2026).
             amplio = true,
-        ).filter { f -> c.excluir.none { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(f.producto) } }
+        )
+        val todas = if (ftsExtra.isEmpty()) consultar(fts)
+            else (listOf(fts) + ftsExtra).flatMap { consultar(it) }.distinctBy { it.ofertaId }
+        val filas = todas.filter { f -> c.excluir.none { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(f.producto) } }
             .filter { f -> grupoId == null || f.grupoId == grupoId }
             .filter { f -> gruposCiudad == null || f.grupoId in gruposCiudad }
             .filter { f -> excluirGrupoId == null || f.grupoId != excluirGrupoId }
             .filter { f -> !ocultarDudosos || !f.precioDudoso }
             .filter { f -> ocultas.isEmpty() || Triple(f.grupoId, f.mensajeIdOrigen, f.indice) !in ocultas }
             .filter { f -> !soloDomicilio || haceDomicilio(f) }
-            .let { if (fts != null && c.producto == null) porLinea(it, c.terminos) else it }
-        val (unicas, veces) = unaPorAnuncio(filas)
+            // «motorola», «iphone»: un teléfono con OTRO modelo reconocido («telefono poco m4») no es de esa marca,
+            // aunque el anuncio la nombre en otra línea (datos reales, 5 dic 2026).
+            .filter { f -> !f.producto.startsWith("telefono ") || c.terminos.none { it in MARCAS_TELEFONO } ||
+                c.terminos.any { t -> (MISMA_MARCA[t] ?: listOf(t)).any { m -> " $m " in f.producto + " " } } }
+        val relevancia = if (fts != null && c.producto == null) porRelevancia(filas, c.terminos) else null
+        val (unicas, veces) = unaPorAnuncio(relevancia?.keys?.toList() ?: filas)
         // Dentro del orden elegido, la coincidencia exacta («pollo») va antes que las parecidas («muslo de pollo»).
         val exacto = c.producto
         val ordenadas = ordenar(unicas, c.orden).let { l ->
-            if (exacto == null || c.orden != arviko.motor.busqueda.Orden.FECHA) l
+            // Palabras sueltas: dentro de cada día, primero donde la palabra está en el nombre del producto.
+            if (relevancia != null && c.orden == arviko.motor.busqueda.Orden.FECHA)
+                l.sortedWith(compareByDescending<FilaOferta> { it.fechaDia ?: Long.MIN_VALUE }
+                    .thenByDescending { relevancia[it] ?: 0 }.thenByDescending { it.fechaHoraUtc ?: 0 })
+            else if (exacto == null || c.orden != arviko.motor.busqueda.Orden.FECHA) l
             else l.sortedWith(compareByDescending<FilaOferta> { it.fechaDia ?: Long.MIN_VALUE }
                 .thenBy { if (it.esCombo) 2 else if (it.base == exacto || it.producto == exacto) 0 else 1 }
                 .thenByDescending { it.fechaHoraUtc ?: 0 })
@@ -92,22 +109,80 @@ class RepositorioOfertas(
     }
 
     /**
-     * Búsqueda por palabras sueltas («miel»): en un anuncio con muchos productos, la palabra está en
-     * una línea concreta. Se quedan solo las ofertas de esa línea («crema peinadora… de miel 3000»),
-     * no la primera del anuncio («culeros 210»). Si la palabra no está en ninguna línea de oferta
-     * (p. ej. en el título), se deja como estaba. Prueba real de la 0.16 (3 dic 2026).
+     * Búsqueda por palabras sueltas («miel», «play»): cada oferta recibe una nota y las que no
+     * hablan de la palabra se quitan. Prueba real de la 0.16 (3 dic 2026) y de la 0.18 (5 dic 2026):
+     * «play» traía «culeros» (la palabra estaba en otra línea del anuncio) y «playa».
+     * - 4: la palabra completa (o su plural, o un sinónimo) está en el nombre del producto.
+     * - 3: está completa en la línea de la oferta.
+     * - 2: está completa en el título del anuncio, que vale para todas sus ofertas.
+     * - 1: solo empieza así («playa» para «play»), o solo aparece después del precio. Solo si no hay nada mejor.
+     * Devuelve las filas que quedan con su nota.
      */
-    private suspend fun porLinea(filas: List<FilaOferta>, terminos: List<String>): List<FilaOferta> {
-        if (terminos.isEmpty()) return filas
-        val patrones = terminos.map { Regex("\\b" + Regex.escape(arviko.motor.normalizacion.Texto.normalizar(it).trim())) }
-        val extractor = arviko.motor.extraccion.ExtractorOfertas()
-        return filas.groupBy { it.grupoId to it.mensajeIdOrigen }.flatMap { (_, delAnuncio) ->
-            if (delAnuncio.map { it.indice }.distinct().size < 2) return@flatMap delAnuncio
-            val texto = textoDe(delAnuncio.first()) ?: return@flatMap delAnuncio
-            val ofertas = extractor.extraer(arviko.motor.modelo.Publicacion("p", "g", null, texto)).ofertas
-            val conPalabra = ofertas.indices.filter { i -> patrones.all { it.containsMatchIn(ofertas[i].textoSegmento) } }.toSet()
-            delAnuncio.filter { it.indice in conPalabra }.ifEmpty { delAnuncio }
+    private suspend fun porRelevancia(filas: List<FilaOferta>, terminos: List<String>): Map<FilaOferta, Int> {
+        if (terminos.isEmpty()) return filas.associateWith { 2 }
+        val norm = arviko.motor.normalizacion.Texto::normalizar
+        val alternativas = terminos.map { t -> sinonimos(norm(t).trim()) }
+        val completas = alternativas.map { alts -> Regex(alts.joinToString("|", "(?<![\\p{L}\\d])(?:", ")(?:s|es)?(?![\\p{L}\\d])") { Regex.escape(it) }) }
+        val prefijos = alternativas.map { alts -> Regex(alts.joinToString("|", "(?<![\\p{L}\\d])(?:", ")") { Regex.escape(it) }) }
+        fun todas(rs: List<Regex>, t: String) = rs.all { it.containsMatchIn(t) }
+        val anuncios = filas.groupBy { it.grupoId to it.mensajeIdOrigen }.values.toList()
+        // Primero lo barato: con el texto del anuncio se sabe si la palabra está completa. Solo esos
+        // anuncios se analizan línea a línea (lo caro), en paralelo; los de «solo empieza así» se miran
+        // únicamente si no hay nada mejor (prueba con 56.000 ofertas reales: «olla» tardaba 5 s).
+        val textos = anuncios.associateWith { textoDe(it.first())?.let { t -> t to norm(t) } }
+        val (fuertes, debiles) = anuncios.partition { a -> textos[a]?.second?.let { todas(completas, it) } ?: todas(completas, a.first().producto) }
+        suspend fun puntuar(lista: List<List<FilaOferta>>, minimo: Int): Map<FilaOferta, Int> = kotlinx.coroutines.coroutineScope {
+            lista.chunked(16).map { trozo ->
+                async {
+                    val nota = HashMap<FilaOferta, Int>()
+                    for (delAnuncio in trozo) {
+                        val par = textos[delAnuncio]
+                        if (par == null) { delAnuncio.forEach { nota[it] = if (todas(completas, it.producto)) 4 else 2 }; continue }
+                        val (texto, t) = par
+                        val ofertas = ofertasDe(delAnuncio.first().huellaTexto, texto)
+                        val varias = delAnuncio.map { it.indice }.distinct().size > 1 || ofertas.size > 1
+                        // Título: lo que va antes de la primera oferta.
+                        val primera = ofertas.firstOrNull()?.textoSegmento?.take(20)
+                        // Solo en listas con precios y si es corto: en un catálogo sin precios el «título» suele
+                        // ser una lista de artículos («ropa, motos, bicimotos…»), no un tema común.
+                        val titulo = primera?.takeIf { ofertas.any { it.precio != null } }
+                            ?.let { p -> t.indexOf(p).takeIf { it in 1..80 }?.let { t.substring(0, it) } }.orEmpty()
+                        for (f in delAnuncio) {
+                            val o = ofertas.getOrNull(f.indice)
+                            val seg = o?.textoSegmento ?: t
+                            // Lo que va DESPUÉS del precio suele ser el producto siguiente que no se separó
+                            // bien («… 7 litros 27mil olla eléctrica»): no cuenta como de esta oferta.
+                            val hastaPrecio = o?.precio?.tramo?.fin?.takeIf { it in 1..seg.length }?.let { seg.substring(0, it) } ?: seg
+                            val n = when {
+                                todas(completas, norm(f.producto)) -> 4
+                                todas(completas, hastaPrecio) -> 3
+                                todas(completas, titulo) -> 2
+                                // Anuncio de una sola oferta: la palabra solo tras el precio cuenta poco.
+                                todas(prefijos, hastaPrecio) || (!varias && todas(completas, t)) -> 1
+                                else -> 0
+                            }
+                            if (n >= minimo) nota[f] = n
+                        }
+                    }
+                    nota
+                }
+            }.awaitAll().fold(HashMap<FilaOferta, Int>()) { acc, m -> acc.apply { putAll(m) } }
         }
+        val buenas = puntuar(fuertes, 2)
+        // «playa» solo si no hay ningún «play».
+        return if (buenas.isNotEmpty()) buenas else puntuar(fuertes + debiles, 1)
+    }
+
+    /** Ofertas de un texto, con caché: escribir letra a letra repite casi las mismas búsquedas. */
+    private val cacheOfertas = object : java.util.LinkedHashMap<String, List<arviko.motor.modelo.Oferta>>(256, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<arviko.motor.modelo.Oferta>>) = size > 3000
+    }
+    private val extractor = arviko.motor.extraccion.ExtractorOfertas()
+    private fun ofertasDe(huella: String, texto: String): List<arviko.motor.modelo.Oferta> {
+        synchronized(cacheOfertas) { cacheOfertas[huella]?.let { return it } }
+        val o = extractor.extraer(arviko.motor.modelo.Publicacion("p", "g", null, texto)).ofertas
+        synchronized(cacheOfertas) { cacheOfertas[huella] = o }
+        return o
     }
 
     /** El anuncio dice que lleva a domicilio («Sin domicilio» no cuenta). */
@@ -149,6 +224,32 @@ class RepositorioOfertas(
     }
 
     companion object {
+        private val MARCAS_TELEFONO = setOf("iphone", "samsung", "galaxy", "xiaomi", "redmi", "poco", "motorola", "moto",
+            "huawei", "honor", "tecno", "infinix", "oppo", "vivo", "realme", "nokia", "zte", "alcatel", "itel", "pixel", "oneplus")
+        private val MISMA_MARCA = mapOf("motorola" to listOf("moto", "motorola"), "xiaomi" to listOf("xiaomi", "redmi", "poco"),
+            "galaxy" to listOf("galaxy", "samsung"))
+        /**
+         * Sinónimos de palabras sueltas que no están en el léxico (forma normalizada). Pocos y claros:
+         * un sinónimo de más trae resultados que no se pidieron.
+         */
+        private val SINONIMOS: List<Set<String>> = listOf(
+            setOf("play", "playstation", "ps2", "ps3", "ps4", "ps5", "psp"),
+            setOf("compu", "computadora", "pc", "laptop"),
+            setOf("cel", "celular", "movil"),
+            setOf("bici", "bicicleta"),
+            setOf("refri", "refrigerador", "nevera", "frigidaire"),
+            setOf("tele", "tv", "televisor"),
+            setOf("aire", "split"),
+        )
+
+        /** La palabra y sus sinónimos (la palabra primero). */
+        fun sinonimos(t: String): List<String> = (listOf(t) + SINONIMOS.filter { t in it }.flatten()).distinct()
+
+        /** Todas las combinaciones de alternativas (como mucho 12, para no multiplicar consultas). */
+        fun combinaciones(alts: List<List<String>>): List<List<String>> =
+            alts.fold(listOf(emptyList<String>())) { acc, a -> acc.flatMap { pre -> a.map { pre + it } } }
+                .map { v -> v.map { it.substringBefore(' ') } }.distinct().take(12)
+
         /** Productos del léxico que son divisas. */
         val DIVISAS_CANONICAS = setOf("dolar (usd)", "euro", "mlc", "zelle")
 
@@ -167,11 +268,19 @@ class RepositorioOfertas(
         fun unaPorAnuncio(filas: List<FilaOferta>): Pair<List<FilaOferta>, Map<Long, Int>> {
             // Mismo grupo, producto, precio, moneda y cantidad = el mismo anuncio, aunque el vendedor
             // cambie otras líneas del texto (catálogos que se republican con retoques).
-            val grupos = filas.groupBy { f ->
-                f.clusterId?.let { "c$it#${f.producto}" }
-                    ?: if (f.precioCentimos != null) "${f.grupoId}#${f.producto}#${f.precioCentimos}#${f.moneda}#${f.cantidadBase}#${f.tipo}"
-                    else "${f.huellaTexto}#${f.indice}"
+            fun clave(f: FilaOferta) = f.clusterId?.let { "c$it#${f.producto}" }
+                ?: if (f.precioCentimos != null) "${f.grupoId}#${f.producto}#${f.precioCentimos}#${f.moneda}#${f.cantidadBase}#${f.tipo}"
+                else "${f.huellaTexto}#${f.indice}"
+            // El mismo texto publicado en varios grupos (el vendedor lo pone en 3 o 4) es UN anuncio: antes
+            // salía repetido una vez por grupo (prueba con datos reales de la 0.18, 5 dic 2026).
+            val raiz = HashMap<String, String>()
+            fun buscar(k: String): String { var r = k; while (raiz[r] != null && raiz[r] != r) r = raiz[r]!!; return r }
+            for (f in filas) {
+                val a = buscar(clave(f)); val b = buscar("h${f.huellaTexto}#${f.indice}")
+                raiz.putIfAbsent(a, a); raiz.putIfAbsent(b, b)
+                if (a != b) raiz[b] = a
             }
+            val grupos = filas.groupBy { buscar(clave(it)) }
             val veces = HashMap<Long, Int>()
             val unicas = grupos.values.map { g ->
                 g.maxWith(compareBy<FilaOferta>({ it.fechaHoraUtc ?: it.fechaDia?.times(86_400) ?: 0 }, { it.ofertaId }))

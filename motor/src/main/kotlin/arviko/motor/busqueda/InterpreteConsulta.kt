@@ -84,8 +84,19 @@ class InterpreteConsulta(
         // no es la etiqueta de contacto de un anuncio.
         val detectado = canonizador.detectar(sinExclusiones)
         val exacto = if (detectado == null) canonizador.lexico.buscarForma(sinExclusiones.trim())?.canonico else null
-        val producto = detectado?.canonico ?: exacto
-        val terminos = if (producto == null) terminosLibres(sinExclusiones, usados) else emptyList()
+        // «iphone», «redmi note 12»: una marca no es «cualquier teléfono» (antes «iphone» traía Redmi).
+        // Solo la marca → búsqueda por palabras (también «televisor samsung»); «celular samsung» → teléfonos de esa marca.
+        val marcas = if ((detectado?.base ?: exacto) == "telefono") Texto.tokens(sinExclusiones).filter { it in MARCAS_TELEFONO } else emptyList()
+        // «moto g» o «motorola» sueltos traerían también «motos»: se quedan en teléfonos, buscando «moto…».
+        val motorola = marcas.isNotEmpty() && marcas.all { it == "moto" || it == "motorola" }
+        val soloMarca = marcas.isNotEmpty() && !motorola && Texto.tokens(sinExclusiones).none { it in GENERICOS_TELEFONO }
+        val producto = if (soloMarca) null else detectado?.canonico ?: exacto
+        val terminos = when {
+            producto == null -> terminosLibres(sinExclusiones, usados)
+            motorola -> listOf("moto")
+            marcas.isNotEmpty() -> terminosLibres(sinExclusiones, usados).filter { it !in GENERICOS_TELEFONO }
+            else -> emptyList()
+        }
         // «dólares», «compro usd», «euros»: se busca la divisa como producto, no como moneda del precio.
         val buscaDivisas = producto == null && terminos.none { it in CATEGORIAS && CATEGORIAS[it] != "divisas" } &&
             Regex("\\b(?:dolar(?:es)?|usd|fulas?|euros?|mlc|divisas?|zelle)\\b").containsMatchIn(t) &&
@@ -147,11 +158,16 @@ class InterpreteConsulta(
         var limpio = t
         for (r in usados.sortedByDescending { it.first }) limpio = limpio.replaceRange(r, " ")
         return Texto.tokens(limpio)
-            .filter { it !in VACIAS && it.none(Char::isDigit) && it.length > 2 && it !in monedas }
+            // «ps4», «a15», «s23»: modelos con letras y números también se buscan (prueba de la 0.18.1).
+            .filter { it !in VACIAS && (it.none(Char::isDigit) || MODELO.matches(it)) && it.length > 2 && it !in monedas }
             .map { canonizador.corrector.corregir(it) }
     }
 
     companion object {
+        private val MODELO = Regex("[a-z]{1,3}\\d{1,4}[a-z]?")
+        private val MARCAS_TELEFONO = setOf("iphone", "samsung", "galaxy", "xiaomi", "redmi", "poco", "motorola", "moto",
+            "huawei", "honor", "tecno", "infinix", "oppo", "vivo", "realme", "nokia", "zte", "alcatel", "itel", "pixel", "oneplus")
+        private val GENERICOS_TELEFONO = setOf("telefono", "telefonos", "celular", "celulares", "movil", "moviles", "cel")
         private val PALABRAS_MEDICAMENTOS = setOf("medicamentos", "medicamento", "medicinas", "medicina", "farmacia", "farmacias")
         private val SIN_MEDICAMENTOS = Regex("\\b(?:sin|excepto|salvo|menos|oculta|ocultar|ocultando)\\s+(?:los\\s+|las\\s+)?(?:medicamentos?|medicinas?|farmacias?)\\b")
         private val VACIAS = setOf("quien", "compra", "compran", "compras", "compradores", "quienes", "busca", "buscar", "buscame", "quiero", "necesito", "hay", "donde", "que", "ofertas", "oferta",

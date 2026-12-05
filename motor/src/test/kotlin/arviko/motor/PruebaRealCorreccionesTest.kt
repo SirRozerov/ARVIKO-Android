@@ -47,7 +47,7 @@ class PruebaRealCorreccionesTest {
 
     @Test fun `usd como moneda del precio de otro producto no es una divisa`() {
         val o = todas("Vendo celular Samsung A15 en 180 USD").single()
-        assertEquals("telefono", o.producto); assertEquals(Moneda.USD, o.moneda)
+        assertEquals("telefono samsung a15", o.producto); assertEquals(Moneda.USD, o.moneda)
         assertEquals(TipoAnuncio.VENTA, o.tipo)
     }
 

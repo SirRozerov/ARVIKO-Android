@@ -19,7 +19,7 @@ import arviko.datos.EstadoActualizacion
 import java.util.concurrent.TimeUnit
 
 /**
- * Aviso de versión nueva: una vez al día, con internet, pregunta a la lista pública de versiones
+ * Aviso de versión nueva: cada [HORAS_ENTRE_COMPROBACIONES] horas, con internet, pregunta a la lista pública de versiones
  * de GitHub si hay una más nueva y, si la hay, lo avisa una sola vez por versión. Se apaga en
  * Ajustes → Acerca de. No envía ningún dato del usuario (ver [comprobarActualizacion]).
  * Decisión del proyecto (4 dic 2026).
@@ -31,29 +31,37 @@ class AvisoVersion(contexto: Context, parametros: WorkerParameters) : CoroutineW
         val instalada = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: return Result.success()
         return when (val e = comprobarActualizacion(instalada)) {
             is EstadoActualizacion.Nueva -> {
-                // Lo guarda para el aviso en pantalla al abrir la app (sin volver a preguntar a GitHub hoy).
+                // Lo guarda para el aviso en pantalla al abrir la app (sin volver a preguntar a GitHub enseguida).
                 app.ajustes.versionPendiente = e.version; app.ajustes.enlacePendiente = e.enlace
-                app.ajustes.ultimaComprobacionVersion = java.time.LocalDate.now().toEpochDay()
+                app.ajustes.ultimaComprobacionVersion = System.currentTimeMillis() / 1000
                 if (app.ajustes.versionAvisada != e.version) {
                     avisar(app, e.version, e.enlace)
                     app.ajustes.versionAvisada = e.version
                 }
                 Result.success()
             }
-            EstadoActualizacion.AlDia -> Result.success()
-            // Sin conexión: se vuelve a intentar mañana (no se reintenta en bucle).
+            EstadoActualizacion.AlDia -> {
+                app.ajustes.versionPendiente = null
+                app.ajustes.ultimaComprobacionVersion = System.currentTimeMillis() / 1000
+                Result.success()
+            }
+            // Sin conexión: se vuelve a intentar en la próxima vuelta (no se reintenta en bucle).
             is EstadoActualizacion.NoSePudo -> Result.success()
         }
     }
 
     companion object {
-        private const val NOMBRE = "aviso-version"
+        /** Horas entre preguntas a GitHub: una versión nueva se ve el mismo día (5 dic 2026). Cada pregunta son pocos KB. */
+        const val HORAS_ENTRE_COMPROBACIONES = 6L
+        private const val NOMBRE = "aviso-version-6h"
         private const val CANAL = "versiones"
 
         fun programar(c: Context, activo: Boolean) {
             val wm = WorkManager.getInstance(c)
+            // El trabajo diario de versiones anteriores se cambia por el de cada 6 horas.
+            wm.cancelUniqueWork("aviso-version")
             if (!activo) { wm.cancelUniqueWork(NOMBRE); return }
-            val pedido = PeriodicWorkRequestBuilder<AvisoVersion>(1, TimeUnit.DAYS)
+            val pedido = PeriodicWorkRequestBuilder<AvisoVersion>(HORAS_ENTRE_COMPROBACIONES, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             wm.enqueueUniquePeriodicWork(NOMBRE, ExistingPeriodicWorkPolicy.KEEP, pedido)

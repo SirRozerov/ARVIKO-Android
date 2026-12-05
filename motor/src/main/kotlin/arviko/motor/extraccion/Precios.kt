@@ -40,7 +40,7 @@ object Precios {
     private val patronAnio = Regex("\\b(?:modelo|del|ano|anio|version|desde el|en el)\\s+(?:19|20)\\d{2}\\b")
     private val patronPorcentaje = Regex("(?<![\\d.,])\\d+(?:[.,]\\d+)?\\s*%")
     private val patronEspecificacion = Regex(
-        "(?<![\\p{L}\\d.,])\\d+(?:[.,]\\d+)?\\s*(?:gb|tb|mb|mah|w|v|hp|mp|pulgadas|pulg|cm|mm|mts|metros|km|kms|pies|btu|toneladas?|amp|amperes|mg|mcg|dosis|tabletas?|tab|capsulas?|pcs|piezas)(?![\\p{L}])" +
+        "(?<![\\p{L}\\d.,])\\d+(?:[.,]\\d+)?\\s*(?:gb|tb|mb|mah|ah|wh|kwh?|kva|awg|hz|w|v|hp|mp|pulgadas|pulg|cm|mm|mts|metros|km|kms|pies|btu|toneladas?|amp|amperes|mg|mcg|dosis|tabletas?|tab|capsulas?|pcs|piezas)(?![\\p{L}])" +
             "|(?<![\\p{L}\\d.,])\\d+\\s*/\\s*\\d+\\s*(?:gb)?(?![\\p{L}])"
     )
     /** «de 10 a 11 muslos», «entre 9 y 10»: un recuento aproximado, no un precio. */
@@ -88,7 +88,9 @@ object Precios {
      * manda el de una unidad.
      */
     private val patronMayor = Regex("\\b(?:por|x|la|el|o|y|en)\\s+(?:caja|cajas|saco|sacos|bulto|bultos|paca|pacas|mayor|mayoreo|cantidad)\\b[^\\n]{0,20}?\\$?\\s?\\d[\\d.,]*(?:\\s*c/u)?" +
-        "|\\bmas de (?:\\d+|dos|tres|cuatro|cinco|seis|diez)\\s+[a-z]*\\s*\\$?\\s?\\d[\\d.,]*")
+        "|\\bmas de (?:\\d+|dos|tres|cuatro|cinco|seis|diez)\\s+[a-z]*\\s*\\$?\\s?\\d[\\d.,]*" +
+        // «leche evaporada 950 a partir de 5 a 850»: el 850 es precio por cantidad (datos reales, 5 dic 2026).
+        "|\\ba partir de (?:\\d+|dos|tres|cuatro|cinco|seis|diez)\\s*[a-z]*\\s+(?:a|en)\\s+\\$?\\s?\\d[\\d.,]*")
 
     fun tramosRecargo(texto: String): List<Tramo> =
         if (!haySERVICIO.containsMatchIn(texto)) emptyList()
@@ -119,6 +121,8 @@ object Precios {
             // Un número suelto (sin moneda ni «a/en/precio») por debajo de 100 casi nunca es un precio:
             // suele ser una medida, una talla o un dato de ficha técnica (prueba real de la 0.11).
             .filter { it.puntuacion > 1 || it.numero.valor >= PRECIO_MINIMO_SUELTO }
+            // «moto g play 2023», «0 milla 2026»: un año suelto no es un precio (datos reales, 5 dic 2026).
+            .filter { it.puntuacion > 1 || !pareceAnio(texto, it.numero) }
 
         if (candidatos.isEmpty()) {
             avisos += "sin precio declarado"
@@ -152,6 +156,20 @@ object Precios {
         }
         val confianzaFinal = if (maxPuntuacion == 1 && confianza == Confianza.MEDIA) Confianza.BAJA else confianza
         return AnalisisPrecio(Precio(elegido.numero.valor, moneda, confianzaFinal, elegido.numero.tramo), avisos)
+    }
+
+    private val ANTES_DE_ANIO = Regex("(?:\\b(?:milla|millas|play|power|stylus|pro|max|plus|ultra|lite|edition|edicion|serie|coleccion)|\\b[a-z]{1,3}\\d{1,3}[a-z]?)\\s*$")
+
+    /**
+     * Un número de cuatro cifras entre 1990 y 2030, escrito sin puntos, es un año si no es redondo
+     * (2023, 2015: los precios casi siempre acaban en 0) o si va tras un modelo o «0 milla».
+     */
+    private fun pareceAnio(texto: String, n: NumeroDetectado): Boolean {
+        val v = n.valor
+        if (v != Math.floor(v) || v < 1990 || v > 2030) return false
+        val escrito = texto.substring(n.tramo.inicio, n.tramo.fin)
+        if (escrito.length != 4 || !escrito.all(Char::isDigit)) return false
+        return v.toInt() % 10 != 0 || ANTES_DE_ANIO.containsMatchIn(texto.substring(0, n.tramo.inicio).takeLast(20))
     }
 
     /**

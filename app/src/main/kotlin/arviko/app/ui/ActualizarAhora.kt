@@ -1,11 +1,17 @@
 package arviko.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -14,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,107 +27,83 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import arviko.app.Actualizador
 import arviko.app.ErrorActualizacion
 import arviko.datos.ApkPublicado
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.io.File
 
-/** Pasos de «Actualizar ahora». */
+/** Pasos de «Descargar la versión nueva». */
 private sealed interface PasoActualizar {
     data object Buscando : PasoActualizar
-    data class Confirmar(val apk: ApkPublicado) : PasoActualizar
-    data class Descargando(val hecho: Long, val total: Long) : PasoActualizar
-    data object Comprobando : PasoActualizar
-    data class Permiso(val archivo: File) : PasoActualizar
-    data class Listo(val archivo: File) : PasoActualizar
+    data class Listo(val apk: ApkPublicado) : PasoActualizar
     data class Fallo(val mensaje: String) : PasoActualizar
 }
 
 private fun mb(bytes: Long) = String.format(java.util.Locale.forLanguageTag("es-ES"), "%.0f MB", bytes / 1_048_576.0)
 
+/** Pasos que se muestran antes de abrir la descarga: en ellos se apoya la prueba de la pantalla. */
+internal fun pasosDescarga(megas: String): String =
+    "1. Toca «Descargar». Tu navegador baja el archivo ($megas). Gasta datos: mejor con Wi-Fi.\n" +
+        "2. Ábrelo desde el aviso de descarga o desde «Descargas».\n" +
+        "3. Toca «Actualizar» o «Instalar». Tus datos se conservan.\n\n" +
+        "Si Google avisa de que la app puede ser dañina: toca «Más detalles» y luego «Instalar de todos modos». " +
+        "Pasa con muchas apps que no vienen de Play Store."
+
 /**
- * «Actualizar ahora», paso a paso y siempre con salida: confirma el tamaño antes de gastar datos,
- * muestra el avance, comprueba la huella y la firma, pide el permiso de Android solo si hace falta y
- * abre el instalador. Si algo falla, ofrece reintentar o ir a GitHub. [alGithub] abre la página de la versión.
+ * Descargar la versión nueva sin complicaciones (decisión del proyecto, 5 dic 2026): busca el enlace
+ * DIRECTO al APK de esa versión y lo abre en el navegador, que lo descarga en un toque. Si no lo
+ * encuentra, ofrece la página de esa versión (no la lista general). [alGithub] abre esa página.
  */
 @Composable
 fun ActualizarAhora(version: String, alGithub: () -> Unit, alCerrar: () -> Unit) {
     val c = LocalContext.current
     val alcance = rememberCoroutineScope()
     var paso by remember { mutableStateOf<PasoActualizar>(PasoActualizar.Buscando) }
-    var trabajo by remember { mutableStateOf<Job?>(null) }
 
     fun buscar() {
         paso = PasoActualizar.Buscando
-        trabajo = alcance.launch {
+        alcance.launch {
             paso = try {
-                Actualizador.apkDe(version)?.let { PasoActualizar.Confirmar(it) }
-                    ?: PasoActualizar.Fallo("Esta versión no trae un archivo que ARVIKO pueda comprobar. Descárgala desde GitHub.")
+                Actualizador.apkDe(version)?.let { PasoActualizar.Listo(it) }
+                    ?: PasoActualizar.Fallo("No encontré el archivo de esta versión. Ábrela en GitHub y toca el archivo que acaba en .apk.")
             } catch (e: ErrorActualizacion) { PasoActualizar.Fallo(e.message.orEmpty()) }
             catch (e: java.io.IOException) { PasoActualizar.Fallo("Sin conexión o GitHub no responde. Prueba más tarde.") }
         }
     }
-    fun seguir(archivo: File) {
-        paso = if (Actualizador.tienePermiso(c)) {
-            runCatching { Actualizador.abrirInstalador(c, archivo) }
-                .fold({ PasoActualizar.Listo(archivo) }, { PasoActualizar.Fallo("No se pudo abrir el instalador de Android.") })
-        } else PasoActualizar.Permiso(archivo)
-    }
-    fun descargar(apk: ApkPublicado) {
-        paso = PasoActualizar.Descargando(0, apk.bytes)
-        trabajo = alcance.launch {
-            paso = try {
-                val f = Actualizador.descargar(c, apk) { h, t -> paso = PasoActualizar.Descargando(h, t) }
-                paso = PasoActualizar.Comprobando
-                if (!Actualizador.esActualizacionLegitima(c, f)) {
-                    f.delete()
-                    PasoActualizar.Fallo("El archivo no está firmado por ARVIKO o no es más nuevo que el tuyo. No se instala, por seguridad.")
-                } else { seguir(f); paso }
-            } catch (e: ErrorActualizacion) { PasoActualizar.Fallo(e.message.orEmpty()) }
-        }
-    }
     androidx.compose.runtime.LaunchedEffect(Unit) { buscar() }
-    // Al volver del ajuste del permiso, se sigue solo si ya se dio.
-    val ciclo = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(ciclo) {
-        val o = androidx.lifecycle.LifecycleEventObserver { _, ev ->
-            val p = paso
-            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME && p is PasoActualizar.Permiso && Actualizador.tienePermiso(c)) seguir(p.archivo)
-        }
-        ciclo.addObserver(o)
-        onDispose { ciclo.removeObserver(o) }
-    }
-    fun cancelar() { trabajo?.cancel(); alCerrar() }
 
     val p = paso
-    val (escena, titulo, texto) = when (p) {
-        PasoActualizar.Buscando -> Triple(Escena.BUSCAR, "Preparando…", "Buscando la versión $version en GitHub.")
-        is PasoActualizar.Confirmar -> Triple(Escena.ANUNCIO, "¿Descargar la versión $version?",
-            "Ocupa ${mb(p.apk.bytes)}. Gasta datos: mejor con Wi-Fi.\n\nARVIKO comprobará que el archivo es el original y después Android te preguntará si quieres instalarlo.")
-        is PasoActualizar.Descargando -> Triple(Escena.BAILE, "Descargando…", "${mb(p.hecho)} de ${mb(p.total)}. Si se corta, sigue donde iba.")
-        PasoActualizar.Comprobando -> Triple(Escena.CANDADO, "Comprobando…", "ARVIKO revisa que el archivo es el original y está firmado por ARVIKO.")
-        is PasoActualizar.Permiso -> Triple(Escena.CANDADO, "Falta un permiso",
-            "Android pide que permitas a ARVIKO abrir el instalador («Instalar apps desconocidas» o «Permitir de esta fuente»). " +
-                "Actívalo en la pantalla que se abre y vuelve atrás. Solo sirve para instalar las versiones de ARVIKO.")
-        is PasoActualizar.Listo -> Triple(Escena.SALUDO, "¡Ya casi!", "Toca «Instalar» en la pantalla de Android. Tus datos se conservan.")
-        is PasoActualizar.Fallo -> Triple(Escena.SORPRESA, "No se pudo actualizar", p.mensaje)
+    val (escena, titulo) = when (p) {
+        PasoActualizar.Buscando -> Escena.BUSCAR to "Preparando…"
+        is PasoActualizar.Listo -> Escena.ANUNCIO to "Versión $version"
+        is PasoActualizar.Fallo -> Escena.SORPRESA to "No se pudo preparar"
     }
     AlertDialog(
-        onDismissRequest = { if (p !is PasoActualizar.Descargando) cancelar() },
+        onDismissRequest = alCerrar,
         icon = { Mascota(escena, 80.dp) },
         title = { Text(titulo, textAlign = TextAlign.Center) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(texto, style = MaterialTheme.typography.bodyLarge)
-                if (p is PasoActualizar.Descargando) LinearProgressIndicator(progress = { (p.hecho.toFloat() / p.total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-                if (p is PasoActualizar.Buscando || p is PasoActualizar.Comprobando)
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                when (p) {
+                    PasoActualizar.Buscando -> {
+                        Text("Buscando el archivo de la versión $version en GitHub.", style = MaterialTheme.typography.bodyLarge)
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    }
+                    is PasoActualizar.Listo -> {
+                        Text(pasosDescarga(mb(p.apk.bytes)), style = MaterialTheme.typography.bodyLarge)
+                        // Para quien quiera comprobar el archivo: la huella se puede seleccionar y copiar.
+                        Text("Huella SHA-256 (opcional):", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+                        SelectionContainer {
+                            Text(p.apk.sha256, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    is PasoActualizar.Fallo -> Text(p.mensaje, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         },
         // Botones uno debajo de otro, anchos y altos: fáciles de tocar con letra grande.
@@ -130,18 +111,26 @@ fun ActualizarAhora(version: String, alGithub: () -> Unit, alCerrar: () -> Unit)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val ancho = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 when (p) {
-                    is PasoActualizar.Confirmar -> Button(onClick = { descargar(p.apk) }, modifier = ancho) { Text("Descargar ${mb(p.apk.bytes)}") }
-                    is PasoActualizar.Permiso -> Button(onClick = { Actualizador.abrirPermiso(c) }, modifier = ancho) { Text("Abrir el permiso") }
-                    is PasoActualizar.Listo -> Button(onClick = { seguir(p.archivo) }, modifier = ancho) { Text("Abrir el instalador otra vez") }
-                    is PasoActualizar.Fallo -> Button(onClick = { buscar() }, modifier = ancho) { Text("Reintentar") }
+                    is PasoActualizar.Listo -> Button(onClick = { if (abrirDescarga(c, p.apk.url)) alCerrar() }, modifier = ancho) {
+                        Text("Descargar ${mb(p.apk.bytes)}")
+                    }
+                    is PasoActualizar.Fallo -> Button(onClick = { alGithub(); alCerrar() }, modifier = ancho) { Text("Abrir la versión en GitHub") }
                     else -> {}
                 }
-                if (p is PasoActualizar.Fallo || p is PasoActualizar.Confirmar)
-                    TextButton(onClick = { alGithub(); cancelar() }, modifier = ancho) { Text("Ir a GitHub") }
-                TextButton(onClick = ::cancelar, modifier = ancho) {
-                    Text(when (p) { is PasoActualizar.Descargando, PasoActualizar.Buscando -> "Cancelar"; is PasoActualizar.Listo -> "Cerrar"; else -> "Ahora no" })
-                }
+                if (p is PasoActualizar.Listo) TextButton(onClick = { copiar(c, p.apk.sha256) }, modifier = ancho) { Text("Copiar la huella") }
+                if (p is PasoActualizar.Fallo) TextButton(onClick = ::buscar, modifier = ancho) { Text("Reintentar") }
+                TextButton(onClick = alCerrar, modifier = ancho) { Text(if (p is PasoActualizar.Buscando) "Cancelar" else "Ahora no") }
             }
         },
     )
+}
+
+/** Abre el enlace directo del APK en el navegador. Solo enlaces de descarga de este repositorio. */
+private fun abrirDescarga(c: Context, url: String): Boolean {
+    if (!url.startsWith(arviko.datos.Actualizaciones.PREFIJO_DESCARGA)) return false
+    return runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+}
+
+private fun copiar(c: Context, texto: String) {
+    (c.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("SHA-256", texto))
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -85,6 +86,7 @@ fun EtiquetaDetalle(d: Detalle) {
             else Etiqueta(d.texto, Iconos.Domicilio, c.secondaryContainer, c.onSecondaryContainer)
         TipoDetalle.PAGO -> Etiqueta(d.texto, Iconos.Pago, c.primaryContainer, c.onPrimaryContainer)
         TipoDetalle.BILLETES -> Etiqueta(d.texto, Iconos.Pago, a.dudosoFondo, a.dudosoTexto)
+        TipoDetalle.PRESENTACION -> Etiqueta(d.texto, Iconos.Compra, c.tertiaryContainer, c.onTertiaryContainer)
         else -> Etiqueta(d.texto, null, a.neutroFondo, a.neutroTexto)
     }
 }
@@ -123,8 +125,11 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
             Row(verticalAlignment = Alignment.Bottom) {
                 // Precio y moneda saltan de línea si la letra es muy grande.
                 androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.Bottom) {
-                    Text(importeTexto(f) ?: if (f.categoria == "divisas") "Tasa no indicada" else "Precio no indicado",
-                        style = MaterialTheme.typography.headlineMedium)
+                    // Sin precio no se grita: va en gris y más pequeño (prueba de la 0.18, se veía como un error).
+                    val importe = importeTexto(f)
+                    Text(importe ?: if (f.categoria == "divisas") "Tasa sin indicar" else "Sin precio",
+                        style = if (importe != null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                        color = if (importe != null) androidx.compose.ui.graphics.Color.Unspecified else c.onSurfaceVariant)
                     if (f.precioCentimos != null) Text(monedaTexto(f), style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 4.dp))
                 }
@@ -141,7 +146,7 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
                     if (masBarata) Text("¡La más barata!", style = MaterialTheme.typography.labelSmall, color = c.secondary)
                 }
             }
-            Text(f.producto.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge)
+            Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleLarge)
             RepositorioOfertas.accionDivisa(f)?.let {
                 Etiqueta(it, if (f.tipo == "COMPRA") Iconos.Compra else Iconos.Pago, c.secondaryContainer, c.onSecondaryContainer)
             }
@@ -212,7 +217,7 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
                     Icon(Iconos.Mas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir a la lista")
                 }
                 TextButton(onClick = {
-                    val texto = "${f.producto.replaceFirstChar { it.uppercase() }}: " + (importeTexto(f)?.let { "$it ${monedaTexto(f)}" } ?: "sin precio") +
+                    val texto = "${nombreProducto(f.producto)}: " + (importeTexto(f)?.let { "$it ${monedaTexto(f)}" } ?: "sin precio") +
                         (cantidadTexto(f)?.let { " · $it" } ?: "") + (unitarioCorto(f)?.let { " ($it)" } ?: "") +
                         "\n${grupoCorto(f.grupo)} · ${fechaTexto(f)}" +
                         // Enlace al mensaje original (se abre a quien esté en el grupo). Sin teléfonos ni nombres.
@@ -235,14 +240,24 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
         crearAlerta = false
         alcance.launch { app.compras.crearAlerta(a); mensaje = "Alerta creada: te avisaré cuando aparezca." }
     }
+    // «Mal leída» (0.19): la persona dice QUÉ está mal; se guarda solo en el teléfono como ejemplo para
+    // mejorar el lector, y se puede compartir a mano desde Ajustes → Alertas.
     if (confirmarOcultar) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmarOcultar = false },
-        title = { Text("¿Ocultar esta oferta?") },
-        text = { Text("Deja de salir en las búsquedas y queda como ejemplo de anuncio mal leído. Puedes volver a mostrarla en Ajustes.") },
-        confirmButton = { TextButton(onClick = {
-            confirmarOcultar = false
-            alcance.launch { app.compras.ocultar(f, "mal leída"); alCerrar() }
-        }) { Text("Ocultar") } },
+        title = { Text("¿Qué está mal?") },
+        text = {
+            Column {
+                Text("La oferta deja de salir y queda guardada en tu teléfono como ejemplo para mejorar ARVIKO. Puedes volver a mostrarla en Ajustes.",
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                MOTIVOS_MAL_LEIDA.forEach { m ->
+                    androidx.compose.material3.OutlinedButton(onClick = {
+                        confirmarOcultar = false
+                        alcance.launch { app.compras.ocultar(f, m); alCerrar() }
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 2.dp)) { Text(m) }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = { confirmarOcultar = false }) { Text("Cancelar") } },
     )
 }
@@ -258,7 +273,7 @@ fun DialogoAlerta(f: FilaOferta, alCerrar: () -> Unit, alCrear: (arviko.datos.en
     var texto by remember { mutableStateOf(actual?.let { "%.0f".format(it) } ?: "") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = alCerrar,
-        title = { Text("Alerta de precio: ${f.producto}") },
+        title = { Text("Alerta de precio: ${nombreProducto(f.producto)}") },
         text = {
             Column {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,3 +380,6 @@ fun HojaFiltros(actuales: Filtros, grupos: List<GrupoEntidad>, alCerrar: () -> U
 
 private fun numero(s: String): Double? = s.replace(".", "").replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 }
 private fun formatoNumero(d: Double): String = if (d % 1.0 == 0.0) d.toLong().toString() else d.toString().replace('.', ',')
+
+/** Motivos de «Esto está mal» (0.19). Se guardan tal cual en la oferta oculta. */
+internal val MOTIVOS_MAL_LEIDA = listOf("El precio está mal", "El producto está mal", "No es una venta", "Está repetida", "Otra cosa")

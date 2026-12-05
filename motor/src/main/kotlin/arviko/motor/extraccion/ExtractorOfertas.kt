@@ -36,6 +36,10 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         if (normalizado.isEmpty()) {
             return Extraccion(publicacion, emptyList(), listOf("publicación vacía"))
         }
+        // «precious de los frijoles negros», «a como el X», «le queda Y?»: alguien pregunta, no vende (prueba de la 0.18).
+        if (esPregunta(publicacion.texto, normalizado)) return Extraccion(publicacion, emptyList(), listOf("pregunta: no es una oferta"))
+        // Mensajes de propaganda en inglés («tap below to binge…»): no son ofertas (datos reales, 5 dic 2026).
+        if (esPropagandaEnIngles(normalizado)) return Extraccion(publicacion, emptyList(), listOf("propaganda: no es una oferta"))
         val avisos = mutableListOf<String>()
         val (segmentos, cabecera) = segmentar(normalizado)
         // Solo la cabecera («Todo disponible:») habla de todas las ofertas. Lo que diga
@@ -93,9 +97,19 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         val lineas = normalizado.split('\n').flatMap { it.split(';', '|') }.map { it.trim() }.filter { it.isNotEmpty() }
         val salida = mutableListOf<Segmento>()
         var cabecera = ""
-        for (linea in lineas) {
-            val productos = canonizador.detectarTodos(linea)
+        // Catálogo sin precios («se vende: nevera / espejo / lavadora / play station 2…»): cada línea es
+        // un artículo distinto, aunque el léxico no lo conozca. Pegarlas a la anterior juntaba un
+        // televisor con un play station (prueba real de la 0.18, 5 dic 2026).
+        // Solo si ninguna línea tiene precio y nombra al menos dos productos distintos del léxico (una
+        // ficha de un solo televisor con «nuevo en su caja», «con su control» no es un catálogo).
+        val detectados = lineas.map { canonizador.detectarTodos(it) }
+        val catalogo = lineas.size >= 5 && lineas.none { tienePrecio(it) } &&
+            detectados.flatten().map { it.canonico }.distinct().size >= 2
+        for ((n, linea) in lineas.withIndex()) {
+            val productos = detectados[n]
             when {
+                productos.isEmpty() && catalogo && esArticuloDeCatalogo(linea) ->
+                    salida += Segmento(linea, null, sinIdentificar = true)
                 // Una línea con nombre y precio propios es una oferta aunque el léxico no conozca el
                 // producto («Mortadela 500 g 1800»). Pegarla a la anterior le cambiaría el precio.
                 productos.isEmpty() && esLineaDeProductoDesconocido(linea) &&
@@ -126,7 +140,8 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
             .filterIndexed { i, p -> i == 0 || tokens.getOrNull(p.indiceToken - 1) !in ACOMPANANTES }
             // «traen 10 muslos», «caja de 30 huevos»: un número justo delante cuenta piezas del
             // producto anterior; no es otro producto (y ese número no es un precio).
-            .filterIndexed { i, p -> i == 0 || tokens.getOrNull(p.indiceToken - 1)?.all(Char::isDigit) != true }
+            // Un número de 100 o más ya es un precio («arroz 1 lb 280, frijoles 1 lb 300»; prueba de la 0.18.1).
+            .filterIndexed { i, p -> i == 0 || tokens.getOrNull(p.indiceToken - 1)?.let { t -> t.all(Char::isDigit) && t.length < 3 } != true }
         val unico = listOf(Segmento(linea, productos.first()))
         if (productos.distinctBy { it.canonico }.size < 2) return unico
         val inicios = productos.map { posicionToken(linea, tokens, it.indiceToken) }
@@ -184,6 +199,16 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         return false
     }
 
+    /** Línea corta de un catálogo que nombra un artículo («cover para los telefonos», «puerta de madera»). */
+    private fun esArticuloDeCatalogo(linea: String): Boolean {
+        val tokens = Texto.tokens(linea)
+        if (tokens.isEmpty() || tokens.size > 7 || tienePrecio(linea)) return false
+        if (tokens.first() in ACOMPANANTES || TIPO_COMPRA.containsMatchIn(linea) || TIPO_VENTA.containsMatchIn(linea)) return false
+        if (LINEA_SERVICIO.containsMatchIn(linea)) return false
+        val palabras = tokens.filter { it.length >= 3 && it.none(Char::isDigit) && it !in RELLENO && it !in Cantidades.UNIDADES && it !in ESPECIFICACIONES }
+        return palabras.isNotEmpty() && palabras.none { it in NO_SON_PRODUCTO }
+    }
+
     /** Línea con al menos una palabra de producto y un precio de 10 o más. */
     private fun esLineaDeProductoDesconocido(linea: String): Boolean {
         val palabras = Texto.tokens(linea).filter { it.length >= 3 && it.none(Char::isDigit) && it !in RELLENO && it !in Cantidades.UNIDADES }
@@ -237,7 +262,9 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         val avisos = mutableListOf<String>()
         val texto = segmento.texto
         val producto = segmento.producto
-        val nombre = producto?.canonico ?: nombreProvisional(texto)
+        // «telefono» a secas no distingue un Samsung A15 de un iPhone 13: se añade el modelo si se ve.
+        val modelo = if (producto?.base == "telefono" && producto.variante == null) ModelosTelefono.de(texto) else null
+        val nombre = modelo?.let { "telefono $it" } ?: producto?.canonico ?: nombreProvisional(texto)
         if (producto == null) avisos += "producto no reconocido en el léxico"
 
         if (segmento.esCombo) avisos += "un solo precio para varios productos (combo): no se compara por producto"
@@ -290,7 +317,7 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
             avisos = avisos.distinct(),
             textoSegmento = texto,
             productoBase = producto?.base ?: nombre,
-            variante = producto?.variante,
+            variante = modelo ?: producto?.variante,
             esCombo = producto?.esCombo == true,
             vigenteHasta = vigencia?.fecha,
             fechaAmbigua = vigencia?.ambigua == true,
@@ -366,12 +393,33 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         return Cantidad(n, UnidadBase.UNIDAD, n, "x", arviko.motor.modelo.Tramo(m.range.first, m.range.last + 1))
     }
 
+    /** Pregunta corta sin ningún número que pueda ser precio. */
+    private fun esPregunta(original: String, t: String): Boolean {
+        if (t.length > 160 || CIFRAS.containsMatchIn(t)) return false
+        if (INICIO_PREGUNTA.containsMatchIn(t)) return true
+        // «¿Tienen aceite?»: una sola línea que acaba en «?» y no dice que vende.
+        return original.trim().endsWith("?") && t.lines().size <= 2 && !TIPO_VENTA.containsMatchIn(t)
+    }
+
+    private fun esPropagandaEnIngles(t: String): Boolean {
+        val tokens = Texto.tokens(t)
+        if (tokens.size < 6) return false
+        return tokens.count { it in INGLES } * 3 >= tokens.size
+    }
+
     private fun nombreProvisional(texto: String): String =
         Texto.tokens(texto).filter {
             it !in RELLENO && it !in Cantidades.UNIDADES && it !in ESPECIFICACIONES && it.none(Char::isDigit) && it.length > 1
         }.take(3).joinToString(" ")
 
     companion object {
+        private val CIFRAS = Regex("\\d{2}")
+        private val INICIO_PREGUNTA = Regex("^\\W*(?:hola\\w*\\s+)?(?:precios? de|precious|a como|a cuanto|cuanto (?:cuesta|vale|esta|sale|cobran)|" +
+            "les? queda|les? quedan|alguien (?:que )?(?:tiene|tenga|venda|vende|sabe)|quien (?:tiene|tenga|vende|venda)|" +
+            "donde (?:hay|venden|puedo|consigo)|hay alguien|tienen\\b|tendran\\b)")
+        private val INGLES = setOf("the", "is", "to", "here", "it", "get", "in", "below", "click", "tap", "link", "for", "you",
+            "your", "this", "now", "today", "watch", "open", "access", "claim", "grab", "hit", "has", "out", "up", "all", "while",
+            "quickly", "seconds", "without", "limits", "binge", "exposed", "posted", "uploaded", "unlocked", "arrived")
         private val TIPO_COMPRA = Regex("(?:^|\\n|[.!]\\s)\\s*(?:compro|compramos|busco|buscamos|necesito|necesitamos|se compra|se busca|compraria)\\b|^\\W*compro")
         private val TIPO_VENTA = Regex("\\b(?:vendo|vendemos|se vende|se venden|venta|ofertas?|oferton|disponibles?)\\b")
         private val LINEA_SERVICIO = Regex("^\\s*(?:servicio a |con |hago |hacemos |se hacen? )?(?:domicilios?|envios?|mensajeria|delivery|entregas?)\\b")

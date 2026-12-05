@@ -1,7 +1,7 @@
 package arviko.motor.reglas
 
 /** Tipo de detalle del anuncio; el orden es el de las etiquetas en la tarjeta. */
-enum class TipoDetalle { DOMICILIO, PAGO, ESTADO, GARANTIA, BILLETES, ZONA }
+enum class TipoDetalle { PRESENTACION, DOMICILIO, PAGO, ESTADO, GARANTIA, BILLETES, ZONA }
 
 /** Un dato útil para quien compra, ya redactado para mostrar («Domicilio gratis»). */
 data class Detalle(val tipo: TipoDetalle, val texto: String, val condicion: String? = null) {
@@ -51,6 +51,25 @@ object DetectorDetalles {
     /** Con plazo («garantía de 3 meses») o dicha del artículo («con garantía»); «calidad y garantía» es publicidad. */
     private val GARANTIA = Regex("\\bgarantia(?:\\s+de)?\\s+(\\d{1,2})\\s+(dias?|semanas?|meses|mes|anos?)\\b" +
         "|\\b(?:con|tiene|incluye|lleva|da|damos|doy|ofrecemos)\\s+(?:su\\s+)?garantia\\b|\\bgarantia incluida\\b")
+
+    /**
+     * Cómo se vende: «paquete sellado de contramuslos», «jaba de pollo», «pomo de aceite».
+     * Solo vale para la línea de su oferta, nunca para todo el anuncio (prueba real de la 0.18).
+     */
+    private val PRESENTACION = listOf(
+        Regex("\\bpaquetes? (?:de [a-z ]{0,25})?sellados?\\b|\\bsellados? al vacio\\b") to "Paquete sellado",
+        Regex("\\bpaquetes?\\b") to "Paquete",
+        Regex("\\bjabas?\\b") to "Jaba",
+        Regex("\\b(?:caja|cajas)\\b(?! (?:de )?(?:herramientas|registro|fuerte|electrica|decodificadora))(?<!en su caja)(?<!en sus cajas)") to "Caja",
+        Regex("\\b(?:bolsa|bolsas)\\b") to "Bolsa",
+        Regex("\\b(?:pomo|pomos|botella|botellas)\\b") to "Pomo",
+        Regex("\\b(?:tubo|tubos)\\b(?= de (?:mortadel+a|jamon|chorizo|queso|salchichon))") to "Tubo",
+        Regex("\\b(?:por|la|x|el) (?:libra|lb|kg|kilo)\\b") to "Por peso",
+    )
+
+    /** Presentación de una oferta (solo su propio texto), o null si no la dice. */
+    fun presentacion(textoOferta: String): Detalle? =
+        PRESENTACION.firstOrNull { (r, _) -> r.containsMatchIn(textoOferta) }?.let { Detalle(TipoDetalle.PRESENTACION, it.second) }
 
     fun analizar(textoNormalizado: String): List<Detalle> {
         val t = textoNormalizado
@@ -132,17 +151,18 @@ object DetectorDetalles {
             i
         }
         val conocidas = inicio.filterNotNull()
-        if (conocidas.isEmpty()) return segmentos.map { analizar(textoNormalizado) }
+        if (conocidas.isEmpty()) return segmentos.map { listOfNotNull(presentacion(it)) + analizar(textoNormalizado) }
         val primera = conocidas.min()
         val ultima = conocidas.max()
         // Generales: antes de la primera oferta o después de la última. Las líneas sueltas entre
         // ofertas siguen a la oferta de arriba («… en 1300» + «domicilio a partir de 2»).
         val generales = analizar(lineas.filterIndexed { k, _ -> k < primera || k > ultima }.joinToString("\n"))
         return segmentos.indices.map { n ->
-            val i = inicio[n] ?: return@map generales
+            val propia = presentacion(segmentos[n])
+            val i = inicio[n] ?: return@map listOfNotNull(propia) + generales
             val fin = (conocidas.filter { it > i }.minOrNull() ?: (ultima + 1)).coerceAtMost(lineas.size)
             val propios = analizar(lineas.subList(i, maxOf(i + 1, fin)).joinToString("\n"))
-            combinar(propios, generales)
+            combinar(listOfNotNull(propia) + propios, generales)
         }
     }
 

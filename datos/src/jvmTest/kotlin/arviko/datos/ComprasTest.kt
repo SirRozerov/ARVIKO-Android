@@ -51,8 +51,12 @@ class ComprasTest {
         val l = c.lista(); c.unidades(l.first { it.producto == "aceite" }.id, 2)
         val t = RepositorioCompras.total(c.lista())
         assertEquals(mapOf("CUP" to 4900.0, "USD" to 450.0), t.porMoneda)
-        val texto = RepositorioCompras.textoLista(c.lista()) { "%.0f".format(it) }
-        assertTrue("2 × aceite" in texto && "Total estimado" in texto)
+        val texto = RepositorioCompras.textoLista(c.lista(), { "%.0f".format(it) })
+        assertTrue("2 × aceite" in texto && "*Total:*" in texto, texto)
+        // Por tienda, con casillas y el precio por las unidades (0.19).
+        assertTrue("☐ 2 × aceite — 1900 CUP" in texto, texto)
+        assertTrue("4900 CUP + 450 USD" in texto, texto)
+        assertTrue(texto.lines().any { it.startsWith("📍") }, texto)
     }
 
     @Test fun `una alerta avisa una vez cuando el precio baja del umbral`() = runBlocking {
@@ -71,6 +75,16 @@ class ComprasTest {
         assertEquals(listOf(65000L), repo.buscar("arroz").filas.map { it.precioCentimos })
         c.mostrar(c.ocultas().single())
         assertEquals(2, repo.buscar("arroz").filas.size)
+    }
+
+    @Test fun `mal leida guarda el motivo y se comparte sin el nombre del grupo`() = runBlocking {
+        importar("a.json", listOf(M(1, hoy, "Arroz 5 kg 3000 cup")))
+        val c = RepositorioCompras(db)
+        c.ocultar(repo.buscar("arroz").filas.single(), "El precio está mal")
+        val t = c.textoMalLeidas { "%.0f".format(it) }
+        assertTrue("1. El precio está mal: arroz · 3000" in t, t)
+        assertTrue("| arroz 5 kg 3000 cup" in t, t)
+        assertTrue(db.dao().grupos().none { it.nombre in t }, t)
     }
 }
 
@@ -166,4 +180,5 @@ class ImportarMensajesTest {
         assertEquals(1, db.dao().recuento().mensajes)
         db.close()
     }
+
 }
