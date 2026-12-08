@@ -17,8 +17,8 @@ android {
         applicationId = "arviko.app.prueba"
         minSdk = 24
         targetSdk = 36
-        versionCode = 38
-        versionName = "0.20.0"
+        versionCode = 39
+        versionName = "0.21.0"
     }
 
     buildFeatures { compose = true; buildConfig = true }

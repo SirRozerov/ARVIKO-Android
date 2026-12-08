@@ -162,11 +162,24 @@ private fun BarraFlotante(actual: Seccion?, modifier: Modifier = Modifier, alEle
     }
 }
 
-/** Tres pasos para empezar; se ve una sola vez (y se puede saltar). */
+/** Términos de la API de Telegram (2.2): aviso destacado en la presentación inicial y en la entrada. */
+const val AVISO_API_TELEGRAM = "ARVIKO usa la API de Telegram. No es una app de Telegram ni está afiliada a Telegram."
+
+/** Aviso destacado (recuadro de color) de que ARVIKO usa la API de Telegram. */
+@Composable
+fun AvisoApiTelegram(modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    androidx.compose.material3.Surface(modifier.fillMaxWidth(), color = c.secondaryContainer, contentColor = c.onSecondaryContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+        Text(AVISO_API_TELEGRAM, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+    }
+}
+
+/** Tres pasos para empezar; se ve una sola vez (y se puede saltar). El aviso de la API se ve en todos. */
 @Composable
 private fun GuiaInicial(alTerminar: () -> Unit) {
     val pasos = listOf(
-        Triple(Iconos.Importar, "1. Conecta Telegram", "En Importar, un asistente te ayuda a crear tus claves y a entrar con tu número. ARVIKO solo lee los grupos que elijas."),
+        Triple(Iconos.Importar, "1. Conecta Telegram", "En Importar entras con tu número y el código que te manda Telegram. ARVIKO solo lee los grupos que elijas."),
         Triple(Iconos.Buscar, "2. Busca como hablas", "«pollo hasta 900 la libra», «aceite», «dólar». Te muestra lo más barato y el precio por libra o por kilo."),
         Triple(Iconos.Campana, "3. Guarda y recibe avisos", "Añade a la lista de la compra con +, guarda búsquedas y toca la campana para que te avise de ofertas nuevas."),
     )
@@ -177,8 +190,9 @@ private fun GuiaInicial(alTerminar: () -> Unit) {
         icon = { Mascota(Escena.SALUDO, 72.dp) },
         title = { Text(pasos[paso].second) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text(pasos[paso].third, style = MaterialTheme.typography.bodyMedium)
+                if (arviko.app.telegram.Telegram.disponible) AvisoApiTelegram(Modifier.padding(top = 12.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.Center) {
                     pasos.indices.forEach { i ->
                         Box(Modifier.padding(3.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape)

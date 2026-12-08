@@ -2,7 +2,7 @@
 """
 Genera las vistas ilustrativas de ARVIKO para el README (SVG, se ven en GitHub).
 Son MAQUETAS con datos INVENTADOS: ningún grupo, anuncio, vendedor ni teléfono real.
-Diseño de la 0.17.8: tema oscuro de app/src/main/kotlin/arviko/app/ui/Tema.kt, ARVIKO en la
+Diseño de la 0.21.0: tema oscuro de app/src/main/kotlin/arviko/app/ui/Tema.kt, ARVIKO en la
 cabecera y barra flotante con nombres.
 
 Uso: python3 docs/img/generar.py   (escribe los .svg junto a este archivo; necesita Pillow)
@@ -21,7 +21,9 @@ TEXTO, GRIS, BORDE = "#F3F1FF", "#A9B1D6", "#2A3359"
 PRIM, PRIM_C, EN_PRIM_C = "#7AA2FF", "#2B3A86", "#E3E9FF"
 SEC, SEC_C, EN_SEC_C = "#5EF0E6", "#1F4B5E", "#A6FFF2"
 AMBAR, AMBAR_F, ROJO, ROJO_F = "#FFC94D", "#3A2A05", "#FF8A8A", "#3B0E14"
+VERDE, VERDE_F = "#69F0AE", "#163A33"
 W, H = 360, 760
+VERSION = "0.21.0"
 FUENTE = "Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 
 
@@ -74,7 +76,7 @@ def encabezado(titulo, sub, escena):
 
 
 def barra(activa):
-    """Barra flotante con nombres (0.17.8)."""
+    """Barra flotante con nombres."""
     o = [r(12, H - 86, W - 24, 70, CONT_ALTO, 35)]
     nombres = [("buscar", "Buscar"), ("tendencias", "Tendencias"), ("lista", "Lista"), ("importar", "Importar"), ("ajustes", "Ajustes")]
     paso = (W - 36) / 5
@@ -96,52 +98,65 @@ def telefono(cuerpo, activa):
             f'{cuerpo}{barra(activa)}</svg>')
 
 
-def oferta(y, producto, precio, unit, grupo, cuando, etiquetas=(), mejor=False):
-    o = [r(16, y, W - 32, 104, CONT, 20)]
-    o.append(t(32, y + 28, producto, 15.5, TEXTO, 600))
-    o.append(t(W - 32, y + 28, precio, 18, SEC if mejor else TEXTO, 700, "end"))
-    o.append(t(W - 32, y + 45, "CUP", 11, GRIS, 400, "end"))
-    o.append(t(32, y + 47, unit, 12.5, GRIS))
-    x = 32
-    for e in etiquetas:
-        p, w = pastilla(x, y + 56, e)
+def fila(y, producto, precio, unit, grupo, cuando, etiquetas=(), barra=0.6):
+    """Fila compacta del estilo nuevo (FilaCompacta): nombre, etiquetas, grupo y barra de comparación."""
+    o = [r(16, y, W - 32, 92, CONT, 16)]
+    o.append(t(30, y + 24, producto, 14.5, TEXTO, 600))
+    x = 30
+    for e, fondo, color in etiquetas:
+        p, w = pastilla(x, y + 33, e, fondo, color)
         o.append(p); x += w + 6
-    o.append(t(32, y + 96, f"{grupo} · {cuando}", 11, GRIS))
-    o.append(icono("mas", W - 42, y + 88, PRIM, 18))
+    o.append(t(30, y + 72, f"{grupo} · {cuando}", 11, GRIS))
+    o.append(r(30, y + 80, 200, 5, CONT_MAX, 3) + r(30, y + 80, 200 * barra, 5, PRIM, 3))
+    o.append(t(W - 66, y + 30, precio, 20, TEXTO, 800, "end"))
+    o.append(t(W - 66, y + 47, unit, 11, SEC, 700, "end"))
+    o.append(icono("mas", W - 38, y + 46, PRIM, 18))
     return "".join(o)
+
+
+BUENO = (VERDE_F, VERDE)
+NUEVO = (SEC_C, EN_SEC_C)
+ALTO = (AMBAR_F, AMBAR)
+GRIS_P = ("#1A2238", "#B4BED8")
 
 
 def buscar():
     c = [encabezado("Buscar", "En las ofertas de tus grupos.", "buscar"),
          r(16, 124, W - 32, 50, CONT_ALTO, 25), icono("buscar", 44, 149, PRIM, 20), t(64, 154, "pollo hasta 1000 la libra", 15, TEXTO)]
+    c.append(t(20, 196, "Tus búsquedas recientes", 11.5, GRIS, 600))
     x = 16
-    for ch, on in (("Todas las ciudades", False), ("Con domicilio", True), ("Recientes", False)):
-        p, w = pastilla(x, 184, ch, PRIM_C if on else CONT_BAJO, EN_PRIM_C if on else GRIS)
+    for ch in ("pollo", "aceite", "dólar"):
+        p, w = pastilla(x, 204, ch, CONT_BAJO, GRIS)
         c.append(p); x += w + 8
-    c.append(t(20, 230, "12 ofertas · más barato primero", 12, GRIS, 500))
-    c.append(r(W - 140, 214, 124, 24, CONT_BAJO, 12) + icono("campana", W - 125, 226, SEC, 14) + t(W - 110, 230, "Guardar búsqueda", 10.5, SEC, 600))
-    c.append(oferta(246, "Pollo (muslos)", "850", "850 por lb · paquete de 10 lb", "Grupo de ejemplo A", "hace 2 h",
-                    ("Domicilio", "Transferencia"), True))
-    c.append(oferta(360, "Pollo (pechuga)", "920", "920 por lb", "Grupo de ejemplo B", "hoy", ("Efectivo",)))
-    c.append(oferta(474, "Pollo entero", "4 400", "980 por lb · 4,5 lb", "Grupo de ejemplo C", "ayer", ("Domicilio",)))
-    c.append(r(16, 588, W - 32, 72, CONT, 20) + t(32, 616, "Muslos de pollo (caja)", 15.5, TEXTO, 600)
-             + t(W - 32, 616, "8 200", 18, TEXTO, 700, "end") + pastilla(32, 628, "Precio por caja", AMBAR_F, AMBAR)[0])
+    c.append(t(20, 252, "12 ofertas · más barato primero", 12, GRIS, 500))
+    # Mejor precio (MejorPrecio) arriba.
+    c.append(r(16, 262, W - 32, 84, VERDE_F, 20))
+    c.append(t(30, 286, "MEJOR PRECIO", 10.5, VERDE, 700) + t(30, 310, "Muslos de pollo", 16, TEXTO, 600)
+             + t(30, 332, "Grupo de ejemplo A · hace 2 h", 11, GRIS))
+    c.append(t(W - 30, 310, "850", 26, VERDE, 800, "end") + t(W - 30, 330, "CUP por lb", 11, VERDE, 600, "end"))
+    c.append(fila(356, "Pechuga de pollo", "920", "por lb", "Grupo de ejemplo B", "hoy",
+                  (("Nuevo hoy",) + NUEVO, ("Buen precio",) + BUENO), 0.75))
+    c.append(fila(456, "Pollo entero 4,5 lb", "4 400", "980 / lb", "Grupo de ejemplo C", "ayer",
+                  (("Bajó de precio",) + BUENO,), 0.85))
+    c.append(fila(556, "Muslos de pollo 10 lb", "11 000", "1 100 / lb", "Grupo de ejemplo D", "hace 3 días",
+                  (("Precio alto",) + ALTO, ("≈ 11 500 en casa",) + GRIS_P), 1.0))
     return telefono("".join(c), "buscar")
 
 
 def tendencias():
     c = [encabezado("Tendencias", "Calculadas solo con tus grupos.", "leer")]
-    c.append(r(16, 124, W - 32, 112, CONT, 22))
+    c.append(r(16, 124, W - 32, 132, CONT, 22))
     c.append(t(32, 150, "Tasa de hoy", 15, TEXTO, 600) + t(W - 32, 150, "La Habana", 12, GRIS, 500, "end"))
     for i, (m, v, d, sube) in enumerate((("USD", "410", "+1,2 %", True), ("EUR", "445", "+0,8 %", True), ("MLC", "290", "−0,5 %", False))):
         x = 32 + i * 104
         c.append(t(x, 178, m, 12, GRIS, 600))
         c.append(t(x, 206, v, 24, TEXTO, 700))
         c.append(t(x, 224, d, 11.5, SEC if sube else AMBAR, 600))
-    c.append(r(16, 248, W - 32, 150, CONT, 22) + t(32, 274, "Dólar en 30 días", 15, TEXTO, 600))
+    c.append(t(32, 246, "Compartir imagen", 12, PRIM, 600))
+    c.append(r(16, 266, W - 32, 132, CONT, 22) + t(32, 292, "Dólar en 30 días", 15, TEXTO, 600))
     pts = [390, 392, 391, 395, 398, 397, 401, 400, 404, 403, 406, 410]
     xs = [36 + i * (W - 72) / (len(pts) - 1) for i in range(len(pts))]
-    ys = [380 - (p - 385) * 3.6 for p in pts]
+    ys = [384 - (p - 385) * 3.0 for p in pts]
     c.append('<polyline fill="none" stroke="%s" stroke-width="2.5" stroke-linejoin="round" points="%s"/>'
              % (SEC, " ".join(f"{a:.0f},{b:.0f}" for a, b in zip(xs, ys))))
     c.append(t(20, 426, "Esta semana frente a la anterior", 14.5, TEXTO, 600))
@@ -182,18 +197,19 @@ def interruptor(x, y, on):
 def ajustes():
     c = [encabezado("Ajustes", "Apariencia, privacidad, datos y más.", "vacio")]
     y = 124
-    for titulo, filas in (("Apariencia", (("Reducir animaciones", "Si la app te va lenta: todo va más fluido.", False),
-                                          ("Modo fácil", "Letra y botones más grandes.", False))),
-                          ("Acerca de", (("Avisarme de versiones nuevas", "Una consulta al día, sin datos tuyos.", True),)),
-                          ("Seguridad y privacidad", (("Bloquear con PIN", "Se pide al abrir ARVIKO.", True),))):
-        alto = 46 + 62 * len(filas)
-        c.append(r(16, y, W - 32, alto, CONT, 22) + t(32, y + 30, titulo, 15, TEXTO, 600))
-        yy = y + 46
+    for titulo, filas in (("Apariencia", (("Vista compacta", "Más ofertas por pantalla.", True),
+                                          ("Reducir animaciones", "Si la app te va lenta.", False))),
+                          ("Alertas", (("Resumen semanal", "Los domingos: lo que subió y bajó.", True),)),
+                          ("Búsqueda", (("Recordar búsquedas", "Cifradas en este teléfono.", True),)),
+                          ("Seguridad y privacidad", (("Bloquear con PIN", "Con PIN, el widget no muestra cifras.", True),))):
+        alto = 42 + 54 * len(filas)
+        c.append(r(16, y, W - 32, alto, CONT, 22) + t(32, y + 28, titulo, 14.5, TEXTO, 600))
+        yy = y + 40
         for n, d, on in filas:
-            c.append(t(32, yy + 20, n, 14, TEXTO, 500) + t(32, yy + 40, d, 11.5, GRIS) + interruptor(W - 76, yy + 10, on))
-            yy += 62
-        y += alto + 12
-    c.append(t(W / 2, y + 22, "ARVIKO Shop 0.17.8", 12, GRIS, 500, "middle"))
+            c.append(t(32, yy + 18, n, 13.5, TEXTO, 500) + t(32, yy + 36, d, 11, GRIS) + interruptor(W - 76, yy + 8, on))
+            yy += 54
+        y += alto + 10
+    c.append(t(W / 2, y + 18, "Ver licencias · ARVIKO Shop " + VERSION, 12, GRIS, 500, "middle"))
     return telefono("".join(c), "ajustes")
 
 

@@ -55,8 +55,8 @@ enum class Ayuda(val pantalla: String) {
             PasoGuia(Escena.SALUDO, "Marca lo que compras", "Marca la casilla cuando ya lo tengas. Abajo ves el total estimado, y puedes quitar lo comprado o compartir la lista."),
         )
         IMPORTAR -> if (conTelegram) listOf(
-            PasoGuia(Escena.SALUDO, "Conecta tu Telegram", "Sigue los pasos para entrar con tu número de Telegram. ARVIKO te guía en cada uno."),
-            PasoGuia(Escena.PENSAR, "Elige tus grupos", "Marca solo los grupos de compraventa. ARVIKO solo lee esos grupos y nunca escribe en ellos."),
+            PasoGuia(Escena.SALUDO, "Conecta tu Telegram", "Sigue los pasos para entrar con tu número de Telegram. ARVIKO te guía en cada uno. ARVIKO usa la API de Telegram, pero no es una app de Telegram."),
+            PasoGuia(Escena.PENSAR, "Elige tus grupos", "Marca solo los grupos de compraventa. ARVIKO solo lee esos grupos y nunca escribe en ellos. Los grupos que no dejan copiar su contenido no aparecen."),
             PasoGuia(Escena.BAILE, "Pulsa «Leer lo nuevo»", "ARVIKO lee las ofertas y las guarda en tu teléfono. Nada sale de tu teléfono."),
         ) else listOf(
             PasoGuia(Escena.PENSAR, "Exporta el grupo", "En Telegram Desktop, abre el grupo y expórtalo en formato JSON."),

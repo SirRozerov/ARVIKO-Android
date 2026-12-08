@@ -9,8 +9,8 @@
 >
 > ARVIKO Shop usa la API de Telegram y forma parte del ecosistema de Telegram, pero es una app independiente: no es de Telegram ni está afiliada ni respaldada por Telegram.
 >
-> **Tu privacidad:** ARVIKO **solo lee** los grupos que elijas. No escribe en ellos, no marca nada
-> como leído y no ve tus chats privados. No guarda los teléfonos ni quién publica cada anuncio. Lo
+> **Tu privacidad:** ARVIKO **solo lee** los grupos que elijas. No escribe en ellos y no ve tus chats
+> privados. El anuncio que abres en detalle cuenta como visto en Telegram. No guarda los teléfonos ni quién publica cada anuncio. Lo
 > que lee se guarda cifrado en tu teléfono y no se envía a ningún servidor.
 >
 > **Instalar (5 minutos):**
@@ -34,7 +34,7 @@
 ## 2. Plantilla para avisar de un fallo o pedir una función
 
 Mándala por el chat directo (Telegram o WhatsApp). También puedes abrir una incidencia en
-https://github.com/SirRozerov/ARVIKO-Android/issues .
+https://github.com/SirRozerov/ARVIKO-Shop/issues .
 
 ```
 Versión de ARVIKO: (Ajustes → Acerca de)

@@ -1,5 +1,9 @@
 package arviko.app.ui
 
+import arviko.app.Recientes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -151,7 +155,23 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
         app.tareas.enSegundoPlano { app.compras.alternar(f); enLista = app.compras.clavesEnLista() }
     }
     fun estaEnLista(f: FilaOferta) = Triple(f.grupoId, f.mensajeIdOrigen, f.indice) in enLista
+    // «¿Es buen precio?» (0.21): frente a los últimos 30 días, solo para las primeras ofertas (una consulta cada una).
+    var niveles by remember { mutableStateOf<Map<Long, arviko.motor.tendencias.NivelPrecio>>(emptyMap()) }
+    LaunchedEffect(estado.resultado, app.ciudad) {
+        val filas = estado.resultado?.filas.orEmpty()
+        val hoy = java.time.LocalDate.now()
+        niveles = filas.take(25).mapNotNull { f ->
+            runCatching { app.tendencias.valorar(f, app.ciudad, hoy) }.getOrNull()?.let { f.ofertaId to it.nivel }
+        }.toMap()
+    }
     var grupos by remember { mutableStateOf<List<arviko.datos.entidades.GrupoEntidad>>(emptyList()) }
+    // Búsquedas recientes (cifradas) y lo más anunciado hoy: botones bajo la búsqueda (0.21).
+    var recientes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var masAnunciados by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) { recientes = withContext(Dispatchers.Default) { app.ajustes.recientes } }
+    LaunchedEffect(app.tareas.terminadas, app.ciudad) {
+        masAnunciados = runCatching { app.tendencias.masAnunciadosHoy(app.ciudad, java.time.LocalDate.now()) }.getOrDefault(emptyList())
+    }
     LaunchedEffect(app.tareas.terminadas) {
         grupos = app.db.dao().grupos()
         ciudades = app.tendencias.ciudades()
@@ -173,6 +193,12 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
             app.guardados.marcarVista(it.busqueda.id); recargarGuardados()
         }
         if (estado.texto.isBlank()) { estado.resultado = null; return@launch }
+        if (app.ajustes.guardarRecientes) {
+            val texto = estado.texto
+            recientes = Recientes.anadir(recientes, texto)
+            val nuevas = recientes
+            withContext(Dispatchers.Default) { app.ajustes.recientes = nuevas }
+        }
         estado.buscando = true
         estado.ultimoBuscado = estado.texto.trim()
         val inicio = System.currentTimeMillis()
@@ -473,8 +499,25 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                                 color = if (nuevas > 0 || bajadas.isNotEmpty()) colores.secondary else colores.onSurfaceVariant)
                         }
                     }
-                    Text("Prueba con", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant)
-                    FlowFilaSugerencias { s -> estado.texto = s; buscar() }
+                    if (recientes.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Tus búsquedas recientes", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant,
+                                modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                recientes = emptyList(); app.tareas.enSegundoPlano { app.ajustes.recientes = emptyList() }
+                            }) { Text("Borrar") }
+                        }
+                        FilaBotones(recientes) { s -> estado.texto = s; buscar() }
+                    }
+                    if (masAnunciados.isNotEmpty()) {
+                        Text("Lo más anunciado hoy", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp))
+                        FilaBotones(masAnunciados.map { nombreProducto(it) }) { s -> estado.texto = s; buscar() }
+                    }
+                    if (recientes.isEmpty() && masAnunciados.isEmpty()) {
+                        Text("Prueba con", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant)
+                        FlowFilaSugerencias { s -> estado.texto = s; buscar() }
+                    }
                 }
             }
             else -> {
@@ -517,10 +560,15 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                 val zonaDe = if (app.ciudad != null) emptyMap() else grupos.associate { it.id to it.ciudad }
                 val tarjeta: @Composable (FilaOferta, Modifier) -> Unit = { f, m0 ->
                     val m = m0.then(Modifier.aparecer(posicion[f.ofertaId] ?: 0, estado.generacion, atenuada = estado.buscando))
-                    TarjetaOferta(f, veces = r.vecesPublicado[f.ofertaId] ?: 1, alComparar = { alComparar(f.producto) }, alContactar = {
+                    // Vista compacta (Ajustes → Apariencia): una fila por oferta, más ofertas por pantalla.
+                    if (app.ajustes.vistaCompacta) FilaCompacta(f, null, esMejor = false, alAbrir = { estado.abierta = f },
+                        alAnadir = { alternarLista(f) }, enLista = estaEnLista(f), modifier = m, zona = zonaDe[f.grupoId],
+                        bajo = f.ofertaId in bajaron, nivel = niveles[f.ofertaId])
+                    else TarjetaOferta(f, veces = r.vecesPublicado[f.ofertaId] ?: 1, alComparar = { alComparar(f.producto) }, alContactar = {
                         RepositorioOfertas.enlaceTelegram(f)?.let { abrirEnlace(contexto, it) }
                     }, alAbrir = { estado.abierta = f }, esFavorita = esFavorita(f), alFavorito = { alternarFavorito(f) }, modifier = m,
-                        alAnadir = { alternarLista(f) }, enLista = estaEnLista(f), zona = zonaDe[f.grupoId], bajo = f.ofertaId in bajaron)
+                        alAnadir = { alternarLista(f) }, enLista = estaEnLista(f), zona = zonaDe[f.grupoId], bajo = f.ofertaId in bajaron,
+                        nivel = niveles[f.ofertaId])
                 }
                 if (Estilo.nuevo && r.consulta.orden != arviko.motor.busqueda.Orden.FECHA) {
                     // Estilo nuevo: arriba la mejor oferta; debajo, filas compactas con barra para comparar.
@@ -535,7 +583,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                     items(r.filas.filter { it.ofertaId != mejor?.first?.ofertaId }, key = { it.ofertaId }) { f ->
                         FilaCompacta(f, maximos[claveComparable(f)], esMejor = false, alAbrir = { estado.abierta = f },
                             alAnadir = { alternarLista(f) }, enLista = estaEnLista(f), zona = zonaDe[f.grupoId], bajo = f.ofertaId in bajaron,
-                            modifier = (if (Animaciones.reducir) Modifier else Modifier.animateItem())
+                            nivel = niveles[f.ofertaId], modifier = (if (Animaciones.reducir) Modifier else Modifier.animateItem())
                                 .aparecer(posicion[f.ofertaId] ?: 0, estado.generacion, atenuada = estado.buscando))
                     }
                 }
@@ -579,6 +627,15 @@ private fun colorFiltro() = FilterChipDefaults.filterChipColors(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun FilaBotones(textos: List<String>, alElegir: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        textos.forEach { s -> SuggestionChip(onClick = { alElegir(s) }, label = { Text(s, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            shape = RoundedCornerShape(50)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun FlowFilaSugerencias(alElegir: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SUGERENCIAS.forEach { s -> SuggestionChip(onClick = { alElegir(s) }, label = { Text(s) }, shape = RoundedCornerShape(50)) }
@@ -612,7 +669,8 @@ fun Vacio(titulo: String, texto: String, escena: Escena = Escena.DORMIR, accion:
 @Composable
 fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar: () -> Unit, alAbrir: () -> Unit = {},
                   esFavorita: Boolean = false, alFavorito: (() -> Unit)? = null, modifier: Modifier = Modifier,
-                  alAnadir: (() -> Unit)? = null, enLista: Boolean = false, zona: String? = null, bajo: Boolean = false) {
+                  alAnadir: (() -> Unit)? = null, enLista: Boolean = false, zona: String? = null, bajo: Boolean = false,
+                  nivel: arviko.motor.tendencias.NivelPrecio? = null) {
     val colores = MaterialTheme.colorScheme
     val avisos = LocalAvisos.current
     val vibrar = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -643,13 +701,17 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
         }
 
         val nueva = esNueva(f)
-        val hayEtiquetas = nueva || bajo || detalles.isNotEmpty() || f.esMedicamento || f.precioDudoso || (f.tipo == "COMPRA" && f.categoria != "divisas") ||
+        val enCasa = remember(f.ofertaId, f.detalles) { precioEnCasa(f) }
+        val hayEtiquetas = nueva || bajo || enCasa != null || nivel == arviko.motor.tendencias.NivelPrecio.BARATO ||
+            nivel == arviko.motor.tendencias.NivelPrecio.CARO || detalles.isNotEmpty() || f.esMedicamento || f.precioDudoso || (f.tipo == "COMPRA" && f.categoria != "divisas") ||
             f.disponibilidad == "NO_DISPONIBLE" || posiblementeVendido(f) || f.esCombo || porCaja(f)
         if (hayEtiquetas) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // Etiquetas de color (0.20): verde = buena noticia, ámbar = cuidado, gris = información.
             if (bajo) Etiqueta("Bajó de precio", Iconos.Abajo, verdeAhorro().copy(alpha = 0.16f), verdeAhorro())
-            if (nueva) Etiqueta("Nuevo", null, colores.secondaryContainer, colores.onSecondaryContainer)
+            if (nueva) Etiqueta("Nuevo hoy", null, colores.secondaryContainer, colores.onSecondaryContainer)
+            EtiquetaNivel(nivel)
+            enCasa?.let { Etiqueta(textoEnCasa(it), null, avisos.neutroFondo, avisos.neutroTexto) }
             if (f.medicamentoControlado) Etiqueta("Medicamento controlado", Iconos.Aviso, avisos.medicamentoFondo, avisos.medicamentoTexto)
             else if (f.esMedicamento) Etiqueta("Medicamento", Iconos.Aviso, avisos.medicamentoFondo, avisos.medicamentoTexto)
             if (f.precioDudoso) Etiqueta("Precio dudoso", Iconos.Aviso, avisos.dudosoFondo, avisos.dudosoTexto)

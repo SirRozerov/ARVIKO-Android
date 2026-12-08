@@ -107,23 +107,35 @@ fun MejorPrecio(f: FilaOferta, alAbrir: () -> Unit, modifier: Modifier = Modifie
  */
 @Composable
 fun FilaCompacta(f: FilaOferta, maximo: Double?, esMejor: Boolean, alAbrir: () -> Unit, alAnadir: (() -> Unit)?, enLista: Boolean,
-                 modifier: Modifier = Modifier, zona: String? = null, bajo: Boolean = false) {
+                 modifier: Modifier = Modifier, zona: String? = null, bajo: Boolean = false,
+                 nivel: arviko.motor.tendencias.NivelPrecio? = null) {
     val c = MaterialTheme.colorScheme
     val verde = verdeAhorro()
     val valor = valorComparable(f)
     val proporcion = if (maximo != null && valor != null && maximo > 0) (valor / maximo).toFloat().coerceIn(0.05f, 1f) else null
+    // Pantalla estrecha o letra muy grande: el precio va debajo del nombre; al lado dejaría el nombre sin ancho
+    // y sus letras saldrían una debajo de otra.
+    val apilar = pocoAncho()
+    val precio: @Composable () -> Unit = {
+        importeTexto(f)?.let { Text("$it", style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS), fontWeight = FontWeight.ExtraBold) }
+        Text(unitarioCorto(f) ?: monedaTexto(f), style = MaterialTheme.typography.labelMedium, color = c.secondary, fontWeight = FontWeight.Bold)
+    }
     Surface(color = c.surfaceContainer, shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(onClickLabel = "Ver la oferta", onClick = alAbrir).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp)
                 .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                IconoCategoria(f.categoria, Modifier.padding(end = 10.dp), tamano = 36.dp)
+                if (!apilar) IconoCategoria(f.categoria, Modifier.padding(end = 10.dp), tamano = 36.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(tituloOferta(f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(tituloOferta(f), style = MaterialTheme.typography.titleSmall, maxLines = if (apilar) 3 else 2, overflow = TextOverflow.Ellipsis)
+                    if (apilar) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.Bottom) { precio() }
                     val nueva = esNueva(f)
-                    if (bajo || nueva || posiblementeVendido(f)) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val marcaNivel = nivel == arviko.motor.tendencias.NivelPrecio.BARATO || nivel == arviko.motor.tendencias.NivelPrecio.CARO
+                    if (bajo || nueva || marcaNivel || posiblementeVendido(f)) androidx.compose.foundation.layout.FlowRow(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val a = LocalAvisos.current
                         if (bajo) Etiqueta("Bajó", Iconos.Abajo, verde.copy(alpha = 0.16f), verde)
-                        if (nueva) Etiqueta("Nuevo", null, c.secondaryContainer, c.onSecondaryContainer)
+                        if (nueva) Etiqueta("Nuevo hoy", null, c.secondaryContainer, c.onSecondaryContainer)
+                        EtiquetaNivel(nivel)
                         if (posiblementeVendido(f)) Etiqueta("¿Vendido?", null, a.dudosoFondo, a.dudosoTexto)
                     }
                     Text(listOfNotNull(grupoCorto(f.grupo), zona, fechaRelativa(f)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
@@ -133,10 +145,7 @@ fun FilaCompacta(f: FilaOferta, maximo: Double?, esMejor: Boolean, alAbrir: () -
                         Box(Modifier.fillMaxWidth(proporcion).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (esMejor) verde else c.primary))
                     }
                 }
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 10.dp)) {
-                    importeTexto(f)?.let { Text("$it", style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS), fontWeight = FontWeight.ExtraBold) }
-                    Text(unitarioCorto(f) ?: monedaTexto(f), style = MaterialTheme.typography.labelMedium, color = c.secondary, fontWeight = FontWeight.Bold)
-                }
+                if (!apilar) Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 10.dp)) { precio() }
             }
             if (alAnadir != null) IconButton(onClick = alAnadir) {
                 Icon(if (enLista) Iconos.Hecho else Iconos.Mas, if (enLista) "Quitar de la lista" else "Añadir a la lista", tint = c.primary)
@@ -165,7 +174,7 @@ fun TarjetaProbarEstilo(app: ArvikoApp) {
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { app.ajustes.estiloOfrecido = true; ver = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("No, gracias") }
                 Button(onClick = { Estilo.elegir(app, true); ver = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Probarlo") }
             }

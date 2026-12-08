@@ -88,6 +88,29 @@ class RepositorioTendencias(private val db: ArvikoDatabase) {
         }.sortedByDescending { kotlin.math.abs(it.cambio) }
     }
 
+    /**
+     * ¿Es buen precio? Compara la oferta con los anuncios distintos de los últimos 30 días del mismo
+     * producto (en la ciudad elegida o en todas), en la misma unidad. Null si hay pocos datos o no es CUP.
+     */
+    suspend fun valorar(f: FilaOferta, ciudad: String?, hoy: LocalDate): arviko.motor.tendencias.Valoracion? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            if (f.moneda != null && f.moneda != "CUP") return@withContext null
+            val porUnidad = f.precioUnitario != null && f.unidadBase != null
+            val valor = if (porUnidad) f.precioUnitario!! else f.precioCentimos?.div(100.0) ?: return@withContext null
+            val puntos = dao.preciosParaTendencia(f.producto, hoy.minusDays(29).toEpochDay(), ciudad)
+                .filter { it.tipo == f.tipo && (it.moneda == null || it.moneda == "CUP") && it.huella != f.huellaTexto }
+                .mapNotNull { t ->
+                    val v = if (porUnidad) t.precioUnitario.takeIf { t.unidadBase == f.unidadBase } else t.precioCentimos?.div(100.0)
+                    v?.let { PuntoPrecio(t.dia, it, t.huella) }
+                }
+            arviko.motor.tendencias.BuenPrecio.valorar(valor, puntos)
+        }
+
+    /** Lo más anunciado hoy (productos con más anuncios distintos), para botones bajo la búsqueda. */
+    suspend fun masAnunciadosHoy(ciudad: String?, hoy: LocalDate, n: Int = 6): List<String> =
+        dao.productosFrecuentes(hoy.toEpochDay(), ciudad, n + 4, arviko.motor.tendencias.Comparables.CATEGORIAS)
+            .filter { it.producto !in arviko.motor.tendencias.Comparables.EXCLUIDOS && it.anuncios >= 2 }.take(n).map { it.producto }
+
     /** Ciudades que tienen al menos un grupo, en orden alfabético. */
     suspend fun ciudades(): List<String> =
         dao.grupos().mapNotNull { it.ciudad }.distinct().sortedWith(java.text.Collator.getInstance(java.util.Locale.forLanguageTag("es")))

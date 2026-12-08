@@ -190,6 +190,9 @@ class RepositorioOfertas(
         arviko.motor.reglas.DetectorDetalles.decodificar(f.detalles).any { it.tipo == arviko.motor.reglas.TipoDetalle.DOMICILIO && it.texto != "Sin domicilio" }
 
     /** Texto del anuncio (sin teléfonos ni enlaces), o null si ya se borró por antigüedad. */
+    /** Grupo de origen del anuncio: id de la exportación/Telegram y tipo («private_group», «public_supergroup»…). */
+    suspend fun origenDe(f: FilaOferta): Pair<Long, String>? = dao.grupo(f.grupoId)?.let { g -> g.chatIdOrigen?.let { it to g.tipoOrigen } }
+
     suspend fun textoDe(f: FilaOferta): String? = if (f.textoPurgado) null else dao.textoDe(f.grupoId, f.mensajeIdOrigen)?.takeIf { it.isNotBlank() }
 
     /** Comparación de un producto exacto («arroz importado» no se compara con «arroz»). */

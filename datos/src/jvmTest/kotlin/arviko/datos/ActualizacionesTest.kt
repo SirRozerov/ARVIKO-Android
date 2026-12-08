@@ -46,7 +46,7 @@ class ActualizacionesTest {
         val a = Actualizaciones.apkDe(conApk(), "0.18.0-prueba")!!
         assertEquals(sha, a.sha256)
         assertEquals(98_000_000, a.bytes)
-        assertTrue(a.url.startsWith(Actualizaciones.PREFIJO_DESCARGA))
+        assertTrue(a.url.startsWith("https://github.com/${Actualizaciones.REPOSITORIO_ANTERIOR}/releases/download/"))
     }
 
     @Test fun `sin huella, de otro sitio o demasiado grande no se descarga`() {
@@ -70,5 +70,16 @@ class ActualizacionesTest {
         assertEquals("0.20.0", nueva.version)
         assertEquals(27000000, Actualizaciones.apkDe(lista, nueva.version)!!.bytes)
         assertEquals(EstadoActualizacion.AlDia, Actualizaciones.interpretar(200, lista, "0.20.0"))
+    }
+
+    @Test fun `vale el nombre nuevo del repositorio y el anterior, no otros`() {
+        val nueva = "https://github.com/SirRozerov/ARVIKO-Shop/releases/download/v0.21.0/ARVIKO-Shop-0.21.0.apk"
+        assertEquals(nueva, Actualizaciones.apkDe(conApk(url = nueva), "0.18.0-prueba")?.url)
+        assertEquals("https://github.com/SirRozerov/ARVIKO-Shop/releases/tag/v0.21.0",
+            Actualizaciones.enlaceSeguro("https://github.com/SirRozerov/ARVIKO-Shop/releases/tag/v0.21.0"))
+        assertEquals("https://github.com/SirRozerov/ARVIKO-Android/releases/tag/v0.20.0",
+            Actualizaciones.enlaceSeguro("https://github.com/SirRozerov/ARVIKO-Android/releases/tag/v0.20.0"))
+        assertEquals(Actualizaciones.URL_LANZAMIENTOS, Actualizaciones.enlaceSeguro("https://github.com/OtraPersona/ARVIKO-Shop/releases/tag/v1"))
+        assertEquals("https://github.com/SirRozerov/ARVIKO-Shop/releases", Actualizaciones.URL_LANZAMIENTOS)
     }
 }

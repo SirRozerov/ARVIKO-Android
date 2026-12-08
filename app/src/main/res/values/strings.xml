@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ARVIKO Shop</string>
+    <string name="widget_tasa_descripcion">Lo que pagan por 1 dólar en tus grupos, sin abrir ARVIKO.</string>
 </resources>

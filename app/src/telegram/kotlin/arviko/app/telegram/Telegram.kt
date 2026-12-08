@@ -85,6 +85,21 @@ object Telegram {
         }
     }
 
+    /**
+     * El usuario abrió este anuncio en detalle: se marca como visto en Telegram (términos de la API, 1.4).
+     * Solo lo que se abre; la lectura de fondo no marca nada. Sin sesión o sin red, no pasa nada.
+     */
+    fun alVerAnuncio(app: ArvikoApp, f: arviko.datos.FilaOferta) {
+        val tg = cliente ?: return
+        if (tg.estado.value !is TdApi.AuthorizationStateReady) return
+        alcanceApp.launch {
+            runCatching {
+                val (idExport, tipo) = app.repositorio.origenDe(f) ?: return@runCatching
+                tg.marcarVisto(idExport, tipo, f.mensajeIdOrigen)
+            }
+        }
+    }
+
     /** Hay una lectura en curso: el recálculo espera a que termine (ambos escriben mucho en la base). */
     val ocupado: Boolean get() = leyendo != null
 
@@ -226,7 +241,7 @@ object Telegram {
                         var nuevos = 0; var total = 0
                         suspend fun guardar(lote: List<TdApi.Message>) {
                             total += lote.size; leidos.merge(nombre, lote.size, Int::plus); mostrar()
-                            val exportados = lote.filter { it.forwardInfo == null }.mapNotNull { m ->
+                            val exportados = lote.filter { Cumplimiento.guardable(g.datos, it) }.mapNotNull { m ->
                                 val t = ClienteTelegram.texto(m).takeIf { it.isNotBlank() } ?: return@mapNotNull null
                                 MensajeExportado(ClienteTelegram.idServidor(m), m.date.toLong(),
                                     Instant.ofEpochSecond(m.date.toLong()).atZone(zona).toLocalDate(), t, m.editDate != 0)
@@ -367,7 +382,7 @@ object Telegram {
                         runCatching { tg.enviar(TdApi.GetMessage(g.chatId, id shl 20)); false }
                             .getOrElse { e -> e is ErrorTelegram && e.codigo == 404 }
                 }
-                val presentes = r.messages.filterNotNull().filter { it.forwardInfo == null }.mapNotNull { m ->
+                val presentes = r.messages.filterNotNull().filter { Cumplimiento.guardable(g.datos, it) }.mapNotNull { m ->
                     val t = ClienteTelegram.texto(m).takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     MensajeExportado(ClienteTelegram.idServidor(m), m.date.toLong(),
                         Instant.ofEpochSecond(m.date.toLong()).atZone(zona).toLocalDate(), t, m.editDate != 0)
@@ -516,6 +531,7 @@ object Telegram {
                     is TdApi.AuthorizationStateWaitPhoneNumber -> {
                         Pasos(1)
                         GuiaEntrada(error, arviko.app.ui.Escena.SALUDO, "Escribe tu número. Te enviaré un código a tu app de Telegram.")
+                        arviko.app.ui.AvisoApiTelegram(Modifier.padding(bottom = 10.dp))
                         var pais by remember { mutableStateOf(Paises.porDefecto) }
                         Paso("Tu número de teléfono", "Sin el prefijo: ya va delante (toca la bandera para cambiar de país).", entrada, { entrada = it },
                             KeyboardType.Phone, trabajando, "Recibir código", delante = { SelectorPais(pais) { pais = it } }) {
@@ -609,7 +625,7 @@ object Telegram {
                             .format(Instant.ofEpochSecond(ultima).atZone(ZoneId.systemDefault())),
                             style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = c.outlineVariant)
-                        Text("La primera vez se leen las últimas 2 semanas (con «Leer más antiguo», hasta ${app.ajustes.diasMaximos} días); después, solo lo nuevo. Al abrir la app se ponen al día solos si pasaron más de 15 minutos. ARVIKO nunca envía mensajes ni marca nada como leído.",
+                        Text("La primera vez se leen las últimas 2 semanas (con «Leer más antiguo», hasta ${app.ajustes.diasMaximos} días); después, solo lo nuevo. Al abrir la app se ponen al día solos si pasaron más de 15 minutos. ARVIKO nunca envía mensajes. Cuando abres un anuncio en detalle, Telegram lo cuenta como visto, igual que si lo abrieras allí. Los grupos que protegen su contenido no aparecen.",
                             style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                         TextButton(onClick = { intentar { tg.cerrarSesion(); grupos = emptyList()
                             app.getSharedPreferences("telegram", Context.MODE_PRIVATE).edit().remove("ultima").apply() } }) { Text("Cerrar sesión de Telegram", color = c.error) }

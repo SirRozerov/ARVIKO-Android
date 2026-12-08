@@ -43,7 +43,7 @@ while true; do
         echo "SUBIDA $VERSION" >> "$LOG"; rm -f "$MARCA"
         # Aviso al teléfono por el bot SOLO con el enlace (el APK se descarga de GitHub).
         if [ -f "$HOME/.config/arviko/bot.token" ] && [ -f "$HOME/.config/arviko/bot.chat" ]; then
-          "$RAIZ/scripts/avisar-bot.sh" "ARVIKO Shop $VERSION publicada: https://github.com/SirRozerov/ARVIKO-Android/releases/tag/v$VERSION" >> "$LOG" 2>&1 || true
+          "$RAIZ/scripts/avisar-bot.sh" "ARVIKO Shop $VERSION publicada: https://github.com/SirRozerov/ARVIKO-Shop/releases/tag/v$VERSION" >> "$LOG" 2>&1 || true
         fi
       else
         echo "$(date '+%F %T') ERROR al subir $VERSION (ver arriba)" >> "$LOG"; mv "$MARCA" "$MARCA.fallida"

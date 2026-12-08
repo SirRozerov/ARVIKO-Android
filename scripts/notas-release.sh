@@ -15,7 +15,7 @@ APK="${3:?Indica el APK}"
 [ -f "$APK" ] || { echo "No encuentro $APK" >&2; exit 1; }
 SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
 MB="$(( ($(stat -c %s "$APK") + 524288) / 1048576 ))"
-REPO="SirRozerov/ARVIKO-Android"
+REPO="SirRozerov/ARVIKO-Shop"
 
 cat <<EOF
 # ARVIKO Shop $VERSION

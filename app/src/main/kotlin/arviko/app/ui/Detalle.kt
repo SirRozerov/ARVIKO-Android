@@ -1,6 +1,13 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package arviko.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -110,6 +117,7 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
             if (f.tipo == "COMPRA") "COMPRA" else "VENTA")
     }
     LaunchedEffect(f.ofertaId) {
+        arviko.app.telegram.Telegram.alVerAnuncio(app, f)
         texto = app.repositorio.textoDe(f); cargado = true
         // La línea concreta de esta oferta: se vuelve a leer el anuncio (rápido, sin tocar la base).
         linea = texto?.let { t ->
@@ -153,6 +161,16 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
             listOfNotNull(cantidadTexto(f), unitarioCorto(f)).takeIf { it.isNotEmpty() }?.let {
                 Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
+            // Precio puesto en casa (0.21): solo si el anuncio dice cuánto cuesta el domicilio o que es gratis.
+            remember(f.ofertaId) { precioEnCasa(f) }?.let { p ->
+                Text(textoEnCasa(p) + (if (p.domicilio > 0) " (domicilio ${String.format(java.util.Locale.forLanguageTag("es"), "%,.0f", p.domicilio)} CUP)" else " (domicilio gratis)") +
+                    if (p.aproximado) ". Aproximado: el domicilio tiene condiciones." else "",
+                    style = MaterialTheme.typography.bodyMedium, color = c.secondary, modifier = Modifier.padding(top = 4.dp))
+            }
+            // ¿Es buen precio? (0.21): frente a los anuncios de los últimos 30 días; nada si hay menos de 5.
+            var valoracion by remember(f.ofertaId) { mutableStateOf<arviko.motor.tendencias.Valoracion?>(null) }
+            LaunchedEffect(f.ofertaId) { valoracion = runCatching { app.tendencias.valorar(f, app.ciudad, java.time.LocalDate.now()) }.getOrNull() }
+            valoracion?.let { BarraBuenPrecio(it, f) }
 
             val detalles = detallesParaMostrar(f)
             if (detalles.isNotEmpty()) {
@@ -198,6 +216,19 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
             }
             Text("Sin teléfonos ni enlaces: para hablar con quien publicó el anuncio, «Contactar» abre el mensaje en Telegram.",
                 style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            // Mensajes listos para el vendedor (0.21): solo se COPIAN; ARVIKO nunca envía nada.
+            Text("Preguntar al vendedor", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 2.dp))
+            Text("Toca una pregunta para copiarla y pégala en Telegram al pulsar «Contactar».",
+                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                preguntasVendedor(f).forEach { p ->
+                    androidx.compose.material3.SuggestionChip(onClick = {
+                        (contexto.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText("Pregunta", p))
+                        mensaje = "Copiado: «$p». Pégalo en el chat del vendedor."
+                    }, label = { Text(p) }, shape = RoundedCornerShape(50))
+                }
+            }
 
             // Historial del precio de este producto (30 días, tus grupos de la ciudad elegida).
             historial?.takeIf { s -> s.puntos.count { it.second != null } >= 2 }?.let { s ->
@@ -206,7 +237,7 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
                 GraficoSerie(s.puntos.map { (d, v) -> d to v?.times(k) }, unidad = if (k != 1.0) s.unidad.replace("kg", "lb") else s.unidad)
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
+            FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = alComparar) { Icon(Iconos.Comparar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Comparar") }
                 if (RepositorioOfertas.enlaceTelegram(f) != null) FilledTonalButton(onClick = alContactar) {
                     Icon(Iconos.Mensaje, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Contactar")
@@ -225,6 +256,13 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
                     runCatching { contexto.startActivity(android.content.Intent.createChooser(
                         android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, texto), "Compartir oferta")) }
                 }) { Icon(Iconos.Compartir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Compartir") }
+                // Imagen con la marca ARVIKO (0.21): producto, precio y fecha; sin grupo, vendedor ni enlace.
+                if (f.precioCentimos != null) TextButton(onClick = {
+                    arviko.app.TarjetaCompartir.compartir(contexto, arviko.app.TarjetaCompartir.Contenido(
+                        tituloOferta(f), "${importeTexto(f)} ${monedaTexto(f)}",
+                        listOfNotNull(cantidadTexto(f), unitarioCorto(f)).joinToString(" · ").ifEmpty { "Precio visto en anuncios" },
+                        "Visto el ${fechaTexto(f)} · ARVIKO Shop"))
+                }) { Icon(Iconos.Compartir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Compartir imagen") }
                 TextButton(onClick = { crearAlerta = true }) {
                     Icon(Iconos.Campana, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Alerta de precio")
                 }
@@ -383,3 +421,42 @@ private fun formatoNumero(d: Double): String = if (d % 1.0 == 0.0) d.toLong().to
 
 /** Motivos de «Esto está mal» (0.19). Se guardan tal cual en la oferta oculta. */
 internal val MOTIVOS_MAL_LEIDA = listOf("El precio está mal", "El producto está mal", "No es una venta", "Está repetida", "Otra cosa")
+
+/** Preguntas listas para copiar (sin IA): las que más se repiten al comprar en grupos. */
+fun preguntasVendedor(f: FilaOferta): List<String> = buildList {
+    add("¿Sigue disponible?")
+    if (f.unidadBase in setOf("lb", "kg") || f.categoria == "comida") add("¿Cuál es el precio por libra?")
+    val dom = DetectorDetalles.decodificar(f.detalles).firstOrNull { it.tipo == arviko.motor.reglas.TipoDetalle.DOMICILIO }
+    if (dom == null || dom.texto == "Hace domicilio") add("¿Tiene domicilio? ¿Cuánto cuesta?")
+    add("¿Dónde se recoge?")
+    add("¿Acepta transferencia?")
+}
+
+/** Barra «¿Es buen precio?»: dónde cae esta oferta entre lo más barato y lo más caro de 30 días. */
+@Composable
+fun BarraBuenPrecio(v: arviko.motor.tendencias.Valoracion, f: FilaOferta) {
+    val c = MaterialTheme.colorScheme
+    val a = LocalAvisos.current
+    val valor = (if (f.precioUnitario != null && f.unidadBase != null) f.precioUnitario else f.precioCentimos?.div(100.0)) ?: return
+    val (titulo, color) = when (v.nivel) {
+        arviko.motor.tendencias.NivelPrecio.BARATO -> "Buen precio" to verdeAhorro()
+        arviko.motor.tendencias.NivelPrecio.NORMAL -> "Precio normal" to c.primary
+        arviko.motor.tendencias.NivelPrecio.CARO -> "Precio alto" to a.dudosoTexto
+    }
+    val f0 = java.util.Locale.forLanguageTag("es")
+    fun n(x: Double) = String.format(f0, "%,.0f", x)
+    val pos = if (v.maximo > v.minimo) ((valor - v.minimo) / (v.maximo - v.minimo)).toFloat().coerceIn(0f, 1f) else 0.5f
+    Column(Modifier.padding(top = 14.dp).fillMaxWidth().semantics(mergeDescendants = true) {
+        contentDescription = "$titulo. Lo normal en 30 días: ${n(v.mediana)}, entre ${n(v.minimo)} y ${n(v.maximo)}, con ${v.anuncios} anuncios."
+    }) {
+        Text("¿Es buen precio? $titulo", style = MaterialTheme.typography.titleMedium, color = color)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(top = 6.dp).fillMaxWidth().height(14.dp)) {
+            Box(Modifier.fillMaxWidth().height(8.dp).align(Alignment.Center).clip(RoundedCornerShape(4.dp))
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(verdeAhorro(), c.primary, a.dudosoTexto))))
+            Box(Modifier.offset(x = (maxWidth - 14.dp) * pos).size(14.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(c.onSurface))
+        }
+        Text("Lo normal en 30 días: ${n(v.mediana)} (entre ${n(v.minimo)} y ${n(v.maximo)}), con ${v.anuncios} anuncios de tus grupos.",
+            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+    }
+}

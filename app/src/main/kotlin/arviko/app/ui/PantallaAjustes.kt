@@ -110,6 +110,15 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                     }
                     Switch(checked = NegroPuro.activo, onCheckedChange = { NegroPuro.activo = it; app.ajustes.negroPuro = it })
                 }
+                var compacta by remember { mutableStateOf(app.ajustes.vistaCompacta) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Vista compacta", style = MaterialTheme.typography.bodyLarge)
+                        Text("Más ofertas por pantalla: una fila por oferta, sin adornos.",
+                            style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                    }
+                    Switch(checked = compacta, onCheckedChange = { compacta = it; app.ajustes.vistaCompacta = it })
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("Reducir animaciones", style = MaterialTheme.typography.bodyLarge)
@@ -156,6 +165,17 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
         }
         SeccionAjustes("Búsqueda y datos", Iconos.Buscar, "medicamentos dias guardar recalcular grupos ciudad borrar grupo", filtro, abierta, { abierta = it }, oculta = reducido) {
             Bloque("Búsqueda", Iconos.Buscar) {
+                var recientesOn by remember { mutableStateOf(app.ajustes.guardarRecientes) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Recordar búsquedas recientes", style = MaterialTheme.typography.bodyLarge)
+                        Text("Se guardan cifradas en este teléfono. Al apagarlo se borran.", style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                    }
+                    Switch(checked = recientesOn, onCheckedChange = {
+                        recientesOn = it; app.ajustes.guardarRecientes = it
+                        if (!it) app.ajustes.recientes = emptyList()
+                    })
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Ocultar medicamentos", style = MaterialTheme.typography.bodyLarge)
@@ -179,7 +199,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 Text(if (pendientes > 0) "$pendientes anuncios se leyeron con reglas anteriores." else "Todo está al día.",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
                 if (tareas.trabajando) Column(Modifier.padding(top = 8.dp)) { ProgresoTarea(tareas) }
-                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     Button(onClick = { tareas.recalcular() }, enabled = pendientes > 0) { Text("Recalcular") }
                     TextButton(onClick = { tareas.recalcular(todos = true) }) { Text("Recalcular todo") }
                 }
@@ -217,6 +237,23 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             var alertas by remember { mutableStateOf<List<arviko.datos.entidades.AlertaEntidad>>(emptyList()) }
             var ocultas by remember { mutableStateOf<List<arviko.datos.entidades.OfertaOcultaEntidad>>(emptyList()) }
             LaunchedEffect(tareas.terminadas, "compras") { alertas = app.compras.alertas(); ocultas = app.compras.ocultas() }
+            Bloque("Resumen semanal", Iconos.Campana) {
+                var resumen by remember { mutableStateOf(app.ajustes.resumenSemanal) }
+                val permisoResumen = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Avisarme los domingos", style = MaterialTheme.typography.bodyLarge)
+                        Text("Un aviso con lo que más subió y bajó en tus grupos esa semana. Sale de lo guardado en el teléfono, sin internet.",
+                            style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                    }
+                    Switch(checked = resumen, onCheckedChange = {
+                        resumen = it; app.ajustes.resumenSemanal = it; arviko.app.ResumenSemanal.programar(contexto, it)
+                        if (it && !arviko.app.Notificaciones.permitidas(contexto) && android.os.Build.VERSION.SDK_INT >= 33)
+                            permisoResumen.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    })
+                }
+            }
             Bloque("Alertas de precio", Iconos.Campana) {
                 if (alertas.isEmpty()) Text("No tienes alertas. Créalas desde el detalle de una oferta.", style = MaterialTheme.typography.bodySmall,
                     color = colores.onSurfaceVariant)
@@ -303,7 +340,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             }
 
             Bloque("Privacidad", Iconos.Escudo) {
-                Text("Tus grupos, ofertas y listas se guardan cifrados en este teléfono y no se envían a ningún servidor. ARVIKO solo se conecta a Telegram (para leer los grupos que elijas) y, si pulsas «Buscar actualizaciones», a GitHub, sin datos tuyos. «Escribir por correo» y «Reportar en GitHub» solo abren tu app de correo o el navegador. No guarda remitentes ni teléfonos; para contactar abre el mensaje original en Telegram. " +
+                Text("Tus grupos, ofertas y listas se guardan cifrados en este teléfono y no se envían a ningún servidor. ARVIKO solo se conecta a Telegram (para leer los grupos que elijas) y a GitHub para ver si hay versión nueva (al pulsar «Buscar actualizaciones» o cada 6 horas si está encendido el aviso), sin datos tuyos. Los anuncios que abres en detalle cuentan como vistos en Telegram. La conexión con Telegram guarda cifrada la información básica de tus chats, como cualquier app de Telegram. «Escribir por correo» y «Reportar en GitHub» solo abren tu app de correo o el navegador. No guarda remitentes ni teléfonos; para contactar abre el mensaje original en Telegram. " +
                     "Solo se guardan las publicaciones de los últimos $dias días; los textos se borran a los 30 días y quedan solo los precios.",
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
             }
@@ -318,7 +355,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             Bloque("Copia de seguridad y datos", Iconos.Archivo) {
                 Text("La copia de seguridad guarda tus ofertas, grupos y guardados en un archivo cifrado con una contraseña, para pasarlos a otro teléfono o recuperarlos.",
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     Button(onClick = { pedirContrasenaCopia = true }, enabled = !tareas.trabajando) { Text("Guardar copia") }
                     TextButton(onClick = { elegirCopia.launch(arrayOf("*/*")) }, enabled = !tareas.trabajando) { Text("Restaurar copia") }
                 }
@@ -362,6 +399,9 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
             Text("El código de ARVIKO es GPL-3.0. Incluye componentes con su propia licencia: TDLib (Boost 1.0), OpenSSL y AndroidX (Apache 2.0), SQLCipher (tipo BSD) y la fuente Inter (OFL).",
                 style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+            var verLicencias by remember { mutableStateOf(false) }
+            TextButton(onClick = { verLicencias = true }) { Text("Ver licencias") }
+            if (verLicencias) PantallaLicencias { verLicencias = false }
             // Fallos e ideas: abre el perfil de GitHub en el navegador. La app no envía nada.
                 fun abrir(url: String) = runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colores.outlineVariant)

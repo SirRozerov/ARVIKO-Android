@@ -14,7 +14,7 @@ import javax.crypto.spec.PBEKeySpec
  * con sal. Tras 5 fallos, cada intento espera más (30 s, 60 s…). Se bloquea al abrir y al volver
  * después de [MINUTOS_GRACIA] minutos fuera. Decisión del proyecto (etapa 3, 3 dic 2026).
  */
-class Bloqueo(contexto: Context) {
+class Bloqueo(private val contexto: Context) {
     private val prefs = contexto.getSharedPreferences("seguridad", Context.MODE_PRIVATE)
 
     val activo get() = prefs.contains("pin_huella")
@@ -63,10 +63,15 @@ class Bloqueo(contexto: Context) {
             .putString("pin_sal", android.util.Base64.encodeToString(sal, android.util.Base64.NO_WRAP))
             .putString("pin_huella", android.util.Base64.encodeToString(derivar(pin, sal), android.util.Base64.NO_WRAP))
             .putInt("fallos", 0).commit()
+        // El widget deja de mostrar la tasa en cuanto hay PIN.
+        WidgetTasa.refrescar(contexto, forzar = true)
         return true
     }
 
-    fun quitarPin() { prefs.edit().remove("pin_sal").remove("pin_huella").remove("huella").putInt("fallos", 0).apply(); bloqueada = false }
+    fun quitarPin() {
+        prefs.edit().remove("pin_sal").remove("pin_huella").remove("huella").putInt("fallos", 0).commit(); bloqueada = false
+        WidgetTasa.refrescar(contexto, forzar = true)
+    }
 
     private fun derivar(pin: String, sal: ByteArray): ByteArray =
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pin.toCharArray(), sal, 120_000, 256)).encoded

@@ -36,6 +36,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Imagen para compartir (tarjeta de tasa o precio): solo la carpeta cache/compartir. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.archivos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/archivos_compartidos" />
+        </provider>
+
+        <!-- Widget con la tasa del día (0.21). Con PIN activado no muestra cifras. -->
+        <receiver
+            android:name=".WidgetTasa"
+            android:exported="false"
+            android:label="Tasa de hoy (ARVIKO)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tasa" />
+        </receiver>
+
     </application>
 
     <!-- Para abrir el mensaje original en Telegram («Contactar») en Android 11+. -->

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publica una versión en el repositorio PÚBLICO de GitHub (SirRozerov/ARVIKO-Android) en un solo
+# Publica una versión en el repositorio PÚBLICO de GitHub (SirRozerov/ARVIKO-Shop) en un solo
 # paso: pone al día la copia pública, sube el código y crea la release con el APK
 # ARVIKO-Shop-X.Y.Z.apk y su SHA-256 en las notas. Lo ejecuta la persona dueña del repositorio
 # con su sesión de `gh`. No muestra tokens.
@@ -13,7 +13,7 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 VERSION="${1:?Indica la versión, p. ej. 0.17.7}"
 NOTAS="${2:-ARVIKO Shop $VERSION.}"
-REPO="SirRozerov/ARVIKO-Android"
+REPO="SirRozerov/ARVIKO-Shop"
 COPIA="$HOME/Proyectos/ARVIKO-publico"
 # Primer commit del historial público: si la copia no desciende de él, no es la copia limpia.
 RAIZ_PUBLICA="e9d83eb"

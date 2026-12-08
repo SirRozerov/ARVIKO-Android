@@ -19,6 +19,9 @@ object Telegram {
 
     suspend fun liberar(app: ArvikoApp) {}
 
+    /** Sin conexión directa no hay nada que marcar como visto. */
+    fun alVerAnuncio(app: ArvikoApp, f: arviko.datos.FilaOferta) {}
+
     fun refrescar(app: ArvikoApp) {}
 
     /** Sin Telegram nunca hay una lectura en curso. */

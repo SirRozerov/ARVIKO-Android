@@ -8,8 +8,8 @@
 
 **Las ofertas de tus grupos de Telegram, ordenadas y comparadas en tu teléfono.**
 
-[![Última versión](https://img.shields.io/github/v/release/SirRozerov/ARVIKO-Android?include_prereleases&label=versi%C3%B3n&style=flat-square&color=1BFBFD&labelColor=01020B)](../../releases/latest)
-[![Descargas](https://img.shields.io/github/downloads/SirRozerov/ARVIKO-Android/total?label=descargas&style=flat-square&color=3D8BFF&labelColor=01020B)](../../releases)
+[![Última versión](https://img.shields.io/github/v/release/SirRozerov/ARVIKO-Shop?include_prereleases&label=versi%C3%B3n&style=flat-square&color=1BFBFD&labelColor=01020B)](../../releases/latest)
+[![Descargas](https://img.shields.io/github/downloads/SirRozerov/ARVIKO-Shop/total?label=descargas&style=flat-square&color=3D8BFF&labelColor=01020B)](../../releases)
 [![Licencia GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-1BFBFD?style=flat-square&labelColor=01020B)](LICENSE)
 ![Android 7+](https://img.shields.io/badge/Android-7%2B-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=01020B)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white&labelColor=01020B)
@@ -35,12 +35,12 @@ tu teléfono**: sin servidor, sin cuentas, sin publicidad.
 ## Capturas
 
 <div align="center">
-<img src="docs/img/vista-buscar.svg" width="200" alt="Buscar: ofertas de pollo ordenadas por precio">
-<img src="docs/img/vista-tendencias.svg" width="200" alt="Tendencias: tasa de hoy y precios de la semana">
-<img src="docs/img/vista-lista.svg" width="200" alt="Lista de la compra con el total estimado">
-<img src="docs/img/vista-ajustes.svg" width="200" alt="Ajustes: reducir animaciones y aviso de versiones nuevas">
+<img src="docs/img/captura-buscar.jpg" width="200" alt="Buscar: tasa de hoy y ofertas con etiquetas Nuevo hoy, Bajó de precio y precio puesto en casa">
+<img src="docs/img/captura-tendencias.jpg" width="200" alt="Tendencias: dólar, euro y MLC con su gráfica">
+<img src="docs/img/captura-lista.jpg" width="200" alt="Lista de la compra con el total estimado">
+<img src="docs/img/captura-ajustes.jpg" width="200" alt="Ajustes de ARVIKO Shop 0.21.0">
 
-<sub>Buscar · Tendencias · Lista de la compra · Ajustes. <b>Imágenes ilustrativas</b> del diseño actual, con datos inventados.</sub>
+<sub>Buscar · Tendencias · Lista de la compra · Ajustes. Capturas de ARVIKO Shop 0.21.0: <b>imágenes ilustrativas con datos inventados</b> (grupos, precios y tasas de ejemplo).</sub>
 </div>
 
 ## Conoce a ARVIKO
@@ -128,7 +128,7 @@ de los precios sospechosos.
 ## Privacidad
 
 - **Sin servidor.** Tus grupos, ofertas y listas se guardan cifrados en tu teléfono y no se envían a nadie.
-- **Solo lectura.** ARVIKO no envía mensajes, no marca nada como leído y no lee chats privados ni canales.
+- **Solo lectura.** ARVIKO no envía mensajes y no lee chats privados, canales ni grupos que protegen su contenido. El anuncio que abres en detalle cuenta como visto en Telegram, igual que en cualquier app de Telegram.
 - **Sin datos de personas.** No guarda quién publica; borra teléfonos, menciones, correos y enlaces.
 - **Sin rastreo.** Sin anuncios, sin analítica, sin inteligencia artificial sobre tus mensajes.
 - **Internet**, solo para Telegram y para GitHub: al pulsar «Buscar actualizaciones» y una consulta de versión nueva cada 6 horas como mucho (se apaga en Ajustes → Acerca de). Sin datos tuyos.

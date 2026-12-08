@@ -149,9 +149,30 @@ fun IconoCategoria(categoria: String, modifier: Modifier = Modifier, tamano: and
     }
 }
 
-/** Publicada hace menos de 3 horas. */
-fun esNueva(f: arviko.datos.FilaOferta, ahoraSeg: Long = System.currentTimeMillis() / 1000): Boolean =
-    f.fechaHoraUtc?.let { ahoraSeg - it in 0 until 3 * 3600 } == true
+/** «Nuevo hoy» (0.21): publicada hoy, en la hora del teléfono (antes, hace menos de 3 horas). */
+fun esNueva(f: arviko.datos.FilaOferta, ahoraSeg: Long = System.currentTimeMillis() / 1000,
+            zona: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean = f.fechaHoraUtc?.let {
+    it <= ahoraSeg + 300 && java.time.Instant.ofEpochSecond(it).atZone(zona).toLocalDate() ==
+        java.time.Instant.ofEpochSecond(ahoraSeg).atZone(zona).toLocalDate()
+} == true
+
+/** Precio puesto en casa (precio + domicilio) si el anuncio lo dice claro; null si no. */
+fun precioEnCasa(f: arviko.datos.FilaOferta): arviko.motor.reglas.PrecioCasa? =
+    arviko.motor.reglas.PrecioEnCasa.calcular(f.precioCentimos?.div(100.0), f.moneda, arviko.motor.reglas.DetectorDetalles.decodificar(f.detalles))
+
+fun textoEnCasa(p: arviko.motor.reglas.PrecioCasa): String =
+    (if (p.aproximado) "≈ " else "") + String.format(java.util.Locale.forLanguageTag("es"), "%,.0f", p.total) + " CUP puesto en casa"
+
+/** Etiqueta «Buen precio» / «Precio alto» frente a los últimos 30 días; nada si es normal o hay pocos datos. */
+@Composable
+fun EtiquetaNivel(n: arviko.motor.tendencias.NivelPrecio?) {
+    val a = LocalAvisos.current
+    when (n) {
+        arviko.motor.tendencias.NivelPrecio.BARATO -> Etiqueta("Buen precio", null, verdeAhorro().copy(alpha = 0.16f), verdeAhorro())
+        arviko.motor.tendencias.NivelPrecio.CARO -> Etiqueta("Precio alto", null, a.dudosoFondo, a.dudosoTexto)
+        else -> {}
+    }
+}
 
 /**
  * Ofertas que bajaron de precio: la más reciente de un mismo producto, en el mismo grupo y comparable

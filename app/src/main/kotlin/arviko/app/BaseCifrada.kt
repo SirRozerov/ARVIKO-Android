@@ -158,6 +158,10 @@ object BaseCifrada {
     private fun desdeContrasena(p: CharArray, sal: ByteArray): SecretKey =
         SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(p, sal, 210_000, 256)).encoded, "AES")
 
+    /** Texto cifrado con la llave del Keystore (para guardar en preferencias); null si falla. */
+    fun cifrarTexto(t: String): String? = runCatching { cifrar(t.toByteArray(Charsets.UTF_8)) }.getOrNull()
+    fun descifrarTexto(s: String): String? = runCatching { String(descifrar(s), Charsets.UTF_8) }.getOrNull()
+
     // --- Keystore ------------------------------------------------------------------------
     private fun llave(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

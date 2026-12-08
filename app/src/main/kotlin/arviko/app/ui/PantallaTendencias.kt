@@ -146,7 +146,22 @@ fun TarjetaTasa(app: ArvikoApp, alAbrir: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                 Text("Referencia: la mediana de los anuncios de tus grupos, no un precio exacto.",
                     style = MaterialTheme.typography.bodySmall, color = c.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.padding(top = 8.dp))
-                androidx.compose.material3.TextButton(onClick = alAbrir, contentPadding = PaddingValues(0.dp)) { Text("Ver la semana en Tendencias") }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.TextButton(onClick = alAbrir, contentPadding = PaddingValues(0.dp)) { Text("Ver la semana en Tendencias") }
+                    // Tarjeta para compartir (0.21): solo la cifra, la ciudad y la fecha; nunca grupos ni vendedores.
+                    val contexto = androidx.compose.ui.platform.LocalContext.current
+                    usd.compran?.let { v ->
+                        androidx.compose.material3.TextButton(onClick = {
+                            val otras = t.filter { it.divisa != "USD" && it.compran != null }.joinToString(" · ") { "${it.divisa} ${cup(it.compran!!.mediana)}" }
+                            arviko.app.TarjetaCompartir.compartir(contexto, arviko.app.TarjetaCompartir.Contenido(
+                                "Tasa del dólar hoy" + (ciudad?.let { " en $it" } ?: ""), "${cup(v.mediana)} CUP",
+                                "Lo que pagan por 1 USD quienes compran." + if (otras.isNotEmpty()) " $otras" else "",
+                                "Referencia de anuncios · ${fechaCorta(LocalDate.now())} · ARVIKO Shop"))
+                        }, contentPadding = PaddingValues(0.dp)) {
+                            Icon(Iconos.Compartir, null, Modifier.size(18.dp)); Text("  Compartir imagen")
+                        }
+                    }
+                }
             }
         }
     }
@@ -493,3 +508,6 @@ private fun MiniGrafica(puntos: List<Pair<Long, Double?>>, color: Color, modifie
         drawPath(camino, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }
+
+/** Fecha corta para las tarjetas compartidas: «8/12/2026». */
+internal fun fechaCorta(d: LocalDate): String = "${d.dayOfMonth}/${d.monthValue}/${d.year}"

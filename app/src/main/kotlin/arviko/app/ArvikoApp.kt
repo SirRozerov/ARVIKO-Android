@@ -152,4 +152,37 @@ class Ajustes(private val prefs: android.content.SharedPreferences) {
     var ciudad: String?
         get() = prefs.getString("ciudad", null)
         set(v) { prefs.edit().putString("ciudad", v).apply() }
+
+    /** Vista compacta (0.21): más ofertas por pantalla, sin adornos. Apagada de fábrica. */
+    var vistaCompacta: Boolean
+        get() = prefs.getBoolean("vista_compacta", false)
+        set(v) { prefs.edit().putBoolean("vista_compacta", v).apply() }
+
+    /** Resumen semanal (0.21): aviso los domingos con lo que subió y bajó. Apagado de fábrica. */
+    var resumenSemanal: Boolean
+        get() = prefs.getBoolean("resumen_semanal", false)
+        set(v) { prefs.edit().putBoolean("resumen_semanal", v).apply() }
+
+    /** Guardar las búsquedas recientes (0.21). Encendido; se pueden borrar y apagar. */
+    var guardarRecientes: Boolean
+        get() = prefs.getBoolean("guardar_recientes", true)
+        set(v) { prefs.edit().putBoolean("guardar_recientes", v).apply() }
+
+    /** Búsquedas recientes, cifradas con la llave del teléfono (las búsquedas dicen qué compras). */
+    var recientes: List<String>
+        get() = prefs.getString("recientes_c", null)?.let { BaseCifrada.descifrarTexto(it) }
+            ?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+        set(v) {
+            if (v.isEmpty()) prefs.edit().remove("recientes_c").apply()
+            else BaseCifrada.cifrarTexto(v.joinToString("\n"))?.let { prefs.edit().putString("recientes_c", it).apply() }
+        }
+}
+
+/** Búsquedas recientes: la última primero, sin repetir (sin distinguir mayúsculas), como mucho [max]. */
+object Recientes {
+    fun anadir(lista: List<String>, texto: String, max: Int = 8): List<String> {
+        val t = texto.trim().replace(Regex("\\s+"), " ")
+        if (t.isEmpty()) return lista
+        return (listOf(t) + lista.filterNot { it.equals(t, ignoreCase = true) }).take(max)
+    }
 }

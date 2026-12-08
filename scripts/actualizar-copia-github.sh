@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Actualiza la copia pública que se sube al repositorio PÚBLICO de GitHub (SirRozerov/ARVIKO-Android)
+# Actualiza la copia pública que se sube al repositorio PÚBLICO de GitHub (SirRozerov/ARVIKO-Shop)
 # con lo último confirmado en Git de este proyecto, y crea un commit en esa copia.
 # No sube nada: al final muestra las dos órdenes para subir el código y publicar el APK.
 #

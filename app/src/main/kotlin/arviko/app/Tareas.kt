@@ -220,6 +220,7 @@ class Tareas(private val app: ArvikoApp) {
                 app.db.dao().borrarTodosLosGrupos(); app.db.dao().borrarFavoritos(); app.db.dao().borrarBusquedas()
                 app.db.dao().vaciarLista(); app.db.dao().borrarAlertas(); app.db.dao().borrarOcultas()
                 app.db.dao().borrarProductosSinOfertas()
+                app.ajustes.recientes = emptyList()
                 app.elegirCiudad(null)
                 "Listo: no queda ningún dato importado."
             } catch (e: Exception) { "No se pudo borrar: ${e.message}" } finally { terminar() }
@@ -287,7 +288,7 @@ class Tareas(private val app: ArvikoApp) {
     fun enSegundoPlano(bloque: suspend () -> Unit) { alcance.launch { runCatching { bloque() } } }
 
     /** Otro proceso (lectura de Telegram) cambió los datos: las pantallas recargan. */
-    fun avisarCambios() { terminadas++ }
+    fun avisarCambios() { terminadas++; WidgetTasa.refrescar(app) }
 
     private fun terminar() {
         trabajando = false; progreso = null; etapa = ""; terminadas++

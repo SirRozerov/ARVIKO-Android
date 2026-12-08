@@ -20,7 +20,11 @@ sealed interface EstadoActualizacion {
  * «Actualizar ahora» y confirma; instalarlo lo hace siempre Android, con su botón «Instalar».
  */
 object Actualizaciones {
-    const val REPOSITORIO = "SirRozerov/ARVIKO-Android"
+    /** Renombrado el 8 dic 2026 (antes «SirRozerov/ARVIKO-Android»; GitHub redirige el nombre viejo). */
+    const val REPOSITORIO = "SirRozerov/ARVIKO-Shop"
+    /** Nombre anterior: enlaces guardados por versiones viejas siguen siendo válidos (GitHub los redirige). */
+    const val REPOSITORIO_ANTERIOR = "SirRozerov/ARVIKO-Android"
+    private val REPOSITORIOS = listOf(REPOSITORIO, REPOSITORIO_ANTERIOR)
     /** Incluye también las antiguas versiones de prueba (prerelease); desde la 0.20 son versiones normales. */
     const val URL_API = "https://api.github.com/repos/$REPOSITORIO/releases?per_page=10"
     const val URL_LANZAMIENTOS = "https://github.com/$REPOSITORIO/releases"
@@ -30,11 +34,12 @@ object Actualizaciones {
 
     /** Solo se abren enlaces de las versiones de este repositorio en github.com; si no, la lista general. */
     fun enlaceSeguro(url: String?): String =
-        url?.takeIf { it.startsWith("https://github.com/$REPOSITORIO/releases/") && it.none { c -> c.isWhitespace() } }
+        url?.takeIf { u -> REPOSITORIOS.any { u.startsWith("https://github.com/$it/releases/") } && u.none { c -> c.isWhitespace() } }
             ?: URL_LANZAMIENTOS
 
     /** Solo se descargan APK de las versiones de este repositorio (GitHub redirige después a su almacén). */
     const val PREFIJO_DESCARGA = "https://github.com/$REPOSITORIO/releases/download/"
+    private val PREFIJOS_DESCARGA = REPOSITORIOS.map { "https://github.com/$it/releases/download/" }
     /** Un APK de ARVIKO ronda los 100 MB: más de 400 MB sería raro y no se descarga. */
     const val MAX_APK = 400L * 1024 * 1024
 
@@ -54,7 +59,7 @@ object Actualizaciones {
             n.startsWith("ARVIKO-Shop") && n.endsWith(".apk")
         } ?: return null
         val url = (apk["browser_download_url"] as? String)?.takeIf { u ->
-            u.startsWith(PREFIJO_DESCARGA) && u.none { it.isWhitespace() } && ".." !in u
+            PREFIJOS_DESCARGA.any { u.startsWith(it) } && u.none { it.isWhitespace() } && ".." !in u
         } ?: return null
         val bytes = (apk["size"] as? Number)?.toLong()?.takeIf { it in 1..MAX_APK } ?: return null
         return ApkPublicado(url, bytes, sha)

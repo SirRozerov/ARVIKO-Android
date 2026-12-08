@@ -18,7 +18,7 @@ class ErrorTelegram(val codigo: Int, mensaje: String) : Exception(mensaje)
 
 /**
  * Cliente mínimo de TDLib para el prototipo privado: solo inicia sesión y LEE grupos.
- * Nunca envía mensajes ni marca nada como leído. Sin base de mensajes de TDLib en el teléfono
+ * Nunca envía mensajes. Solo marca como visto el anuncio que el usuario abre en detalle. Sin base de mensajes de TDLib en el teléfono
  * (useMessageDatabase = false): lo único que se guarda es lo que ARVIKO extrae.
  */
 class ClienteTelegram(private val contexto: Context) {
@@ -138,9 +138,13 @@ class ClienteTelegram(private val contexto: Context) {
     fun cerrar() { cliente.send(TdApi.Close()) { } }
 
     /** Grupo legible: id de chat de TDLib, nombre y tipo en el formato de las exportaciones. */
-    data class GrupoTg(val chatId: Long, val nombre: String, val tipo: String, val archivado: Boolean = false)
+    data class GrupoTg(val chatId: Long, val nombre: String, val tipo: String, val archivado: Boolean = false,
+                       val datos: arviko.motor.cumplimiento.DatosChat = arviko.motor.cumplimiento.DatosChat(arviko.motor.cumplimiento.TipoChat.SUPERGRUPO))
 
-    /** Grupos y supergrupos del usuario (no canales, no chats privados). */
+    /**
+     * Grupos y supergrupos del usuario que se pueden leer según [Cumplimiento]: fuera canales, chats
+     * privados, grupos vinculados a un canal, grupos de difusión y grupos con contenido protegido.
+     */
     suspend fun grupos(): List<GrupoTg> {
         // Chats principales y archivados (muchos guardan ahí los grupos de compraventa).
         val listas = listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())
@@ -155,11 +159,15 @@ class ClienteTelegram(private val contexto: Context) {
         return ids.toList().mapNotNull { id ->
             val chat = runCatching { enviar(TdApi.GetChat(id)) }.getOrNull() ?: return@mapNotNull null
             when (val t = chat.type) {
-                is TdApi.ChatTypeBasicGroup -> GrupoTg(id, chat.title, "private_group", id in archivados)
+                is TdApi.ChatTypeBasicGroup -> if (!Cumplimiento.chatElegible(chat, null)) null
+                    else GrupoTg(id, chat.title, "private_group", id in archivados, Cumplimiento.datosChat(chat, null))
                 is TdApi.ChatTypeSupergroup -> if (t.isChannel) null else {
-                    val sg = runCatching { enviar(TdApi.GetSupergroup(t.supergroupId)) }.getOrNull()
-                    val publico = sg?.usernames?.activeUsernames?.isNotEmpty() == true
-                    GrupoTg(id, chat.title, if (publico) "public_supergroup" else "private_supergroup", id in archivados)
+                    // Sin los datos del supergrupo no se puede saber si está vinculado a un canal: no se lista.
+                    val sg = runCatching { enviar(TdApi.GetSupergroup(t.supergroupId)) }.getOrNull() ?: return@mapNotNull null
+                    if (!Cumplimiento.chatElegible(chat, sg)) return@mapNotNull null
+                    val publico = sg.usernames?.activeUsernames?.isNotEmpty() == true
+                    GrupoTg(id, chat.title, if (publico) "public_supergroup" else "private_supergroup", id in archivados,
+                        Cumplimiento.datosChat(chat, sg))
                 }
                 else -> null
             }
@@ -189,6 +197,15 @@ class ClienteTelegram(private val contexto: Context) {
             delay(if (frenado) pausaMs + 1000 else pausaMs)
         }
         if (pendiente.isNotEmpty()) alLote(pendiente)
+    }
+
+    /**
+     * Marca como visto en Telegram el anuncio que el usuario abrió en detalle (términos de la API, 1.4:
+     * no alterar los avisos de lectura). [idExport] y [tipo] son los del grupo guardado en ARVIKO.
+     */
+    suspend fun marcarVisto(idExport: Long, tipo: String, idMensajeServidor: Long) {
+        val chatId = if (tipo == "private_group") -idExport else -1_000_000_000_000L - idExport
+        enviar(TdApi.ViewMessages(chatId, longArrayOf(idMensajeServidor shl 20), TdApi.MessageSourceOther(), true), intentos = 1)
     }
 
     companion object {

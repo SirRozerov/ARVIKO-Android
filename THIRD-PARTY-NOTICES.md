@@ -50,17 +50,39 @@ TDLib: Copyright Aliaksei Levin (levlam@telegram.org), Arseny Smirnov (arseny30@
 
 ## Apache License 2.0 (OpenSSL, AndroidX, Kotlin)
 
-Texto completo: https://www.apache.org/licenses/LICENSE-2.0 . Estos componentes se usan sin
-modificar.
+Texto completo: https://www.apache.org/licenses/LICENSE-2.0 (también dentro de la app, Ajustes →
+Acerca de → Licencias). Estos componentes se usan sin modificar.
 
-## SQLCipher (licencia tipo BSD)
+## SQLCipher Community Edition (licencia BSD)
 
-Copyright (c) 2008-2026 Zetetic LLC. Todos los derechos reservados. Se permite la redistribución
-y el uso en forma de código fuente y binaria, con o sin modificaciones, siempre que se conserve
-este aviso de copyright, la lista de condiciones y la siguiente renuncia; ni el nombre de Zetetic
-LLC ni el de sus colaboradores pueden usarse para promocionar productos derivados sin permiso
-previo por escrito. EL SOFTWARE SE OFRECE «TAL CUAL», SIN GARANTÍAS DE NINGÚN TIPO.
-Texto original: https://www.zetetic.net/sqlcipher/license/
+```
+Copyright (c) 2008-2026, ZETETIC, LLC
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the ZETETIC LLC nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY ZETETIC LLC ''AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL ZETETIC LLC BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+Texto original: https://www.zetetic.net/sqlcipher/license/SQLCIPHER_COMMUNITY_EDITION_LICENSE.txt
 
 ---
 
