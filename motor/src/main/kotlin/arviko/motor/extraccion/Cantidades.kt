@@ -61,6 +61,8 @@ object Cantidades {
     private val patronEnvase = Regex("\\b(${ENVASES.joinToString("|")})\\s+de\\s+(\\d{1,3})(?![\\d.,])(?:\\s*(?:u|unidades|huevos))?")
     private val patronDocenaSuelta = Regex("(?<![\\p{L}\\d])(una|media)\\s+docena\\b")
     private val tresCifras = Regex("\\d{1,3}[.,]\\d{3}")
+    /** «fili de huevo», «cartón de huevos», «medio fili»: en Cuba un fili (cartón) trae 30 huevos. 0.20. */
+    private val patronFili = Regex("(?<![\\p{L}])(?:(medio|media|mitad de(?: un)?)\\s+)?(fili|filis|file|files|carton|cartones)(?![\\p{L}])(?!\\s+de\\s+\\d)")
 
     /** Unidades que sí se cuentan por cientos (hojas, piezas…): no se descartan por ser números grandes. */
     private val CONTEOS_REALES = setOf("u", "unidades", "unidad", "uds", "hojas", "pcs", "piezas", "tabletas", "capsulas", "sobres")
@@ -111,6 +113,12 @@ object Cantidades {
             val valor = m.groupValues[2].toDouble()
             if (valor <= 0.0) continue
             salida += Cantidad(valor, UnidadBase.UNIDAD, valor, m.groupValues[1], tramo)
+        }
+        if ("huevo" in texto) for (m in patronFili.findAll(texto)) {
+            val tramo = Tramo(m.range.first, m.range.last + 1)
+            if (!libre(tramo)) continue
+            val valor = if (m.groupValues[1].isNotEmpty()) 15.0 else 30.0
+            salida += Cantidad(valor, UnidadBase.UNIDAD, valor, m.groupValues[2], tramo)
         }
         for (m in patronDocenaSuelta.findAll(texto)) {
             val tramo = Tramo(m.range.first, m.range.last + 1)

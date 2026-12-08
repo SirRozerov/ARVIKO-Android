@@ -135,6 +135,14 @@ object Iconos {
         moveTo(9.5f, 20f); lineTo(9.5f, 16.5f); moveTo(14.5f, 20f); lineTo(14.5f, 16.5f)
     }
 
+    /** Globo terráqueo: la web del proyecto. */
+    val Web = icono("web") {
+        circulo(12f, 12f, 8.5f)
+        moveTo(3.5f, 12f); lineTo(20.5f, 12f)
+        moveTo(12f, 3.5f); quadTo(7.5f, 12f, 12f, 20.5f)
+        moveTo(12f, 3.5f); quadTo(16.5f, 12f, 12f, 20.5f)
+    }
+
     /** Ojo abierto: ver la contraseña. */
     val Ver = icono("ver") {
         moveTo(3f, 12f); quadTo(12f, 3f, 21f, 12f); quadTo(12f, 21f, 3f, 12f); close()
@@ -183,5 +191,78 @@ object Iconos {
         moveTo(12f, 3f); lineTo(19f, 6f); lineTo(19f, 11f)
         quadTo(19f, 17.5f, 12f, 21f); quadTo(5f, 17.5f, 5f, 11f); lineTo(5f, 6f); close()
         moveTo(9f, 12f); lineTo(11f, 14f); lineTo(15f, 10f)
+    }
+
+    // --- Categorías de producto (0.20): un icono por tipo, sin fotos (la app no pesa ni gasta datos). ---
+    val Comida = icono("comida") {
+        moveTo(4f, 11f); lineTo(20f, 11f); quadTo(20f, 19f, 12f, 19f); quadTo(4f, 19f, 4f, 11f); close()
+        moveTo(9f, 8f); quadTo(8f, 6f, 9f, 4f); moveTo(13f, 8f); quadTo(12f, 6f, 13f, 4f)
+    }
+    val Bebida = icono("bebida") {
+        moveTo(10f, 3f); lineTo(14f, 3f); lineTo(14f, 7f); lineTo(17f, 10f); lineTo(17f, 20f); lineTo(7f, 20f); lineTo(7f, 10f); lineTo(10f, 7f); close()
+        moveTo(7f, 13f); lineTo(17f, 13f)
+    }
+    val Aseo = icono("aseo") {
+        moveTo(12f, 3f); quadTo(18f, 10f, 18f, 14f); arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 6f, y1 = 14f)
+        quadTo(6f, 10f, 12f, 3f); close()
+    }
+    val Limpieza = icono("limpieza") {
+        moveTo(8f, 9f); lineTo(16f, 9f); lineTo(17f, 21f); lineTo(7f, 21f); close()
+        moveTo(10f, 9f); lineTo(10f, 5f); lineTo(15f, 5f); moveTo(15f, 3.5f); lineTo(19f, 3.5f); moveTo(17f, 6f); lineTo(20f, 7f)
+    }
+    val Electro = icono("electro") {
+        moveTo(6f, 3f); lineTo(18f, 3f); lineTo(18f, 21f); lineTo(6f, 21f); close()
+        moveTo(6f, 10f); lineTo(18f, 10f); moveTo(9f, 6f); lineTo(9f, 8f); moveTo(9f, 13f); lineTo(9f, 16f)
+    }
+    val Telefono = icono("telefono") {
+        moveTo(7f, 2.5f); lineTo(17f, 2.5f); lineTo(17f, 21.5f); lineTo(7f, 21.5f); close()
+        moveTo(11f, 18.5f); lineTo(13f, 18.5f)
+    }
+    val Ropa = icono("ropa") {
+        moveTo(9f, 4f); lineTo(4f, 7f); lineTo(6f, 11f); lineTo(8f, 10f); lineTo(8f, 20f); lineTo(16f, 20f); lineTo(16f, 10f); lineTo(18f, 11f)
+        lineTo(20f, 7f); lineTo(15f, 4f); quadTo(12f, 7f, 9f, 4f); close()
+    }
+    val Medicina = icono("medicina") {
+        moveTo(4f, 7f); lineTo(20f, 7f); lineTo(20f, 19f); lineTo(4f, 19f); close()
+        moveTo(12f, 10f); lineTo(12f, 16f); moveTo(9f, 13f); lineTo(15f, 13f); moveTo(9f, 7f); lineTo(9f, 4.5f); lineTo(15f, 4.5f); lineTo(15f, 7f)
+    }
+    val Herramienta = icono("herramienta") {
+        moveTo(14.5f, 4f); arcTo(4.5f, 4.5f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 19.5f, y1 = 10f)
+        lineTo(10f, 19.5f); lineTo(6.5f, 20.5f); lineTo(4f, 18f); lineTo(5f, 14.5f); lineTo(14.5f, 5f)
+    }
+    val Energia = icono("energia") { moveTo(13f, 2.5f); lineTo(5f, 13.5f); lineTo(12f, 13.5f); lineTo(11f, 21.5f); lineTo(19f, 10.5f); lineTo(12f, 10.5f); close() }
+    val Hogar = icono("hogar") {
+        moveTo(3.5f, 11f); lineTo(12f, 4f); lineTo(20.5f, 11f); moveTo(6f, 9f); lineTo(6f, 20f); lineTo(18f, 20f); lineTo(18f, 9f)
+        moveTo(10f, 20f); lineTo(10f, 14f); lineTo(14f, 14f); lineTo(14f, 20f)
+    }
+    val Vehiculo = icono("vehiculo") {
+        circulo(6f, 16f, 3.5f); circulo(18f, 16f, 3.5f)
+        moveTo(6f, 16f); lineTo(10f, 9f); lineTo(15f, 9f); lineTo(18f, 16f); moveTo(10f, 9f); lineTo(12f, 16f); lineTo(15f, 9f); moveTo(14f, 6f); lineTo(16f, 6f)
+    }
+    val Divisa = icono("divisa") {
+        circulo(12f, 12f, 9f)
+        moveTo(15f, 8.5f); quadTo(12f, 6.5f, 9.5f, 8.5f); quadTo(8f, 11f, 12f, 12f); quadTo(16f, 13f, 14.5f, 15.5f); quadTo(12f, 17.5f, 9f, 15.5f)
+        moveTo(12f, 5.5f); lineTo(12f, 18.5f)
+    }
+    val Etiqueta = icono("etiqueta", relleno = { circulo(8.5f, 8.5f, 1.4f) }) {
+        moveTo(3.5f, 3.5f); lineTo(11f, 3.5f); lineTo(20.5f, 13f); lineTo(13f, 20.5f); lineTo(3.5f, 11f); close()
+    }
+
+    /** Icono y tono (0..1 en la rueda de color) de una categoría del motor. */
+    fun deCategoria(categoria: String): Pair<androidx.compose.ui.graphics.vector.ImageVector, Float> = when (categoria) {
+        "alimentos" -> Comida to 0.08f
+        "bebidas" -> Bebida to 0.55f
+        "aseo_personal" -> Aseo to 0.5f
+        "limpieza" -> Limpieza to 0.45f
+        "electrodomesticos" -> Electro to 0.62f
+        "telefonia" -> Telefono to 0.7f
+        "ropa_calzado" -> Ropa to 0.85f
+        "medicamentos", "insumos_medicos" -> Medicina to 0.98f
+        "ferreteria" -> Herramienta to 0.12f
+        "energia" -> Energia to 0.15f
+        "hogar", "oficina" -> Hogar to 0.3f
+        "auto_moto", "vehiculos" -> Vehiculo to 0.65f
+        "divisas" -> Divisa to 0.36f
+        else -> Etiqueta to 0.6f
     }
 }

@@ -44,8 +44,11 @@ class Lexico(entradas: List<EntradaLexico>) {
 
         val PREDETERMINADO = Lexico(listOf(
             EntradaLexico("pechuga de pollo", "alimentos", setOf("pechuga", "pechugas", "pechuga de pollo", "pechugas de pollo")),
-            EntradaLexico("muslo de pollo", "alimentos", setOf("muslo", "muslos", "muslo de pollo", "muslos de pollo", "cuartos de pollo",
-                "muslo y contramuslo", "muslos y contramuslos", "muslos con contramuslos")),
+            EntradaLexico("muslo de pollo", "alimentos", setOf("muslo", "muslos", "muslo de pollo", "muslos de pollo", "cuartos de pollo")),
+            // Paquetes mezclados: ni solo muslo ni solo contramuslo (datos reales, 7 dic 2026).
+            EntradaLexico("muslo y contramuslo de pollo", "alimentos", setOf("muslo y contramuslo", "muslos y contramuslos",
+                "muslos con contramuslos", "muslo con contramuslo", "muslo y contra muslo", "muslos y contra muslos",
+                "muslos con contra muslos", "muslo con contra muslo", "muslos contramuslos", "muslo contramuslo", "muslo y contramuslo de pollo", "muslos y contramuslos de pollo")),
             // El contramuslo es otro corte (prueba real de la 0.18, 5 dic 2026): no se mezcla con el muslo.
             EntradaLexico("contramuslo de pollo", "alimentos", setOf("contramuslo", "contramuslos", "contramuslo de pollo",
                 "contramuslos de pollo", "contra muslo", "contra muslos")),

@@ -40,7 +40,7 @@ class PreciosPolloTest {
 
     @Test fun `jaba de 5 lb de muslos y contramuslos en 4700`() {
         val o = una("Jabas de pollo de 5lbs de muslos y contramuslos grandes en \$4700.")
-        assertEquals("muslo de pollo", o.producto)
+        assertEquals("muslo y contramuslo de pollo", o.producto)
         assertFalse(o.esCombo)
         assertEquals(4700.0, o.precio!!.valor)
         assertEquals(940.0, porLibra(o), 0.01)

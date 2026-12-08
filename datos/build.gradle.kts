@@ -24,8 +24,12 @@ kotlin {
         commonMain.dependencies {
             api(project(":motor"))
             api(libs.room.runtime)
-            api(libs.sqlite.bundled)
             api(libs.coroutines.core)
+        }
+        // SQLite incluido solo en la computadora (pruebas y herramientas). En Android la app usa SQLCipher:
+        // así el APK no lleva dos motores SQLite (auditoría de seguridad, C-2).
+        jvmMain.dependencies {
+            api(libs.sqlite.bundled)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

@@ -90,7 +90,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
         androidx.compose.material3.OutlinedTextField(filtro, { filtro = it }, Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("Buscar un ajuste (PIN, kilos, copia…)") }, leadingIcon = { androidx.compose.material3.Icon(Iconos.Buscar, null) },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-        SeccionAjustes("Apariencia", null, "tema oscuro claro letra tamaño modo facil grande mayores animaciones lento rapido fluido estilo nuevo clasico diseño", filtro, abierta, { abierta = it }) {
+        SeccionAjustes("Apariencia", null, "tema oscuro claro negro bateria letra tamaño modo facil grande mayores animaciones lento rapido fluido diseño", filtro, abierta, { abierta = it }) {
             Bloque("Tema y letra", null) {
                 Selector(ModoTema.entries, modo, { it.titulo }, alCambiarTema)
                 Text("Tamaño de letra", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
@@ -104,6 +104,14 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                     Column(Modifier.weight(1f)) {
+                        Text("Negro puro", style = MaterialTheme.typography.bodyLarge)
+                        Text("En el tema oscuro, fondo totalmente negro: gasta menos batería en muchas pantallas.",
+                            style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                    }
+                    Switch(checked = NegroPuro.activo, onCheckedChange = { NegroPuro.activo = it; app.ajustes.negroPuro = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                    Column(Modifier.weight(1f)) {
                         Text("Reducir animaciones", style = MaterialTheme.typography.bodyLarge)
                         Text("Si la app te va lenta: ARVIKO y las pantallas se quedan quietos y todo va más fluido.",
                             style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
@@ -112,10 +120,6 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                         Animaciones.reducir = it; app.ajustes.reducirAnimaciones = it
                     })
                 }
-                Text("Estilo de Buscar, Lista y Tendencias", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 14.dp))
-                Text("El nuevo destaca el mejor precio y agrupa la lista por vendedor. El clásico es el de siempre.",
-                    style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-                Selector(listOf(true, false), Estilo.nuevo, { if (it) "Nuevo" else "Clásico" }) { Estilo.elegir(app, it) }
             }
 
         }
@@ -271,7 +275,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 }
                 val huellaPosible = remember {
                     androidx.biometric.BiometricManager.from(contexto).canAuthenticate(
-                        androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+                        androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
                 }
                 if (conPin && huellaPosible) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
                     Text("Desbloquear también con la huella", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -299,7 +303,7 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             }
 
             Bloque("Privacidad", Iconos.Escudo) {
-                Text("Tus grupos, ofertas y listas se guardan cifrados en este teléfono y no se envían a ningún servidor. ARVIKO solo se conecta a Telegram (para leer los grupos que elijas) y, si pulsas «Buscar actualizaciones», a GitHub, sin datos tuyos. «Reportar un fallo» solo abre el navegador. No guarda remitentes ni teléfonos; para contactar abre el mensaje original en Telegram. " +
+                Text("Tus grupos, ofertas y listas se guardan cifrados en este teléfono y no se envían a ningún servidor. ARVIKO solo se conecta a Telegram (para leer los grupos que elijas) y, si pulsas «Buscar actualizaciones», a GitHub, sin datos tuyos. «Escribir por correo» y «Reportar en GitHub» solo abren tu app de correo o el navegador. No guarda remitentes ni teléfonos; para contactar abre el mensaje original en Telegram. " +
                     "Solo se guardan las publicaciones de los últimos $dias días; los textos se borran a los 30 días y quedan solo los precios.",
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
             }
@@ -342,13 +346,12 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
         }
         SeccionAjustes("Acerca de", null, "version actualizaciones fallo sugerir github apoyar donar", filtro, abierta, { abierta = it }) {
             Bloque("Versión", null) {
-                val version = remember { runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: "?" }
-                TarjetaVersion(version)
+                // «Buscar actualizaciones» ya no está aquí: va a la vista, encima de «Síguenos» (decisión de Roz, 7 dic 2026).
                 var aviso by remember { mutableStateOf(app.ajustes.avisoVersion) }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("Avisarme de versiones nuevas", style = MaterialTheme.typography.bodyLarge)
-                        Text("Una vez al día ARVIKO pregunta a GitHub cuál es la última versión, sin enviar ningún dato tuyo.",
+                        Text("Cada 6 horas como mucho (con internet) ARVIKO pregunta a GitHub cuál es la última versión, sin enviar ningún dato tuyo.",
                             style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
                     }
                     Switch(checked = aviso, onCheckedChange = {
@@ -363,12 +366,30 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 fun abrir(url: String) = runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colores.outlineVariant)
                 Text("¿Encontraste un fallo o quieres una función nueva?", style = MaterialTheme.typography.bodyLarge)
-                Text("Abre el perfil de quien hace ARVIKO en el navegador. La app no envía ningún dato.",
+                Text("Escríbenos un correo: se abre tu app de correo con el mensaje empezado y tú decides si lo envías. " +
+                    "Solo lleva la versión de ARVIKO y de Android, nada de tus grupos ni tus datos.",
                     style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
+                androidx.compose.material3.Button(onClick = {
+                    val v = runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: "?"
+                    val asunto = "ARVIKO Shop $v: fallo o sugerencia"
+                    val cuerpo = "Cuéntanos qué pasó o qué te gustaría que hiciera ARVIKO:\n\n\n\n---\nVersión de ARVIKO: $v\nAndroid: ${android.os.Build.VERSION.RELEASE}"
+                    val correo = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:")).apply {
+                        putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(arviko.app.Enlaces.CORREO))
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, asunto)
+                        putExtra(android.content.Intent.EXTRA_TEXT, cuerpo)
+                    }
+                    if (runCatching { contexto.startActivity(correo) }.isFailure)
+                        android.widget.Toast.makeText(contexto, "No hay app de correo. Escribe a ${arviko.app.Enlaces.CORREO}", android.widget.Toast.LENGTH_LONG).show()
+                }, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+                    androidx.compose.material3.Icon(Iconos.Mensaje, null, Modifier.size(18.dp))
+                    Text("  Escribir por correo")
+                }
+                Text(arviko.app.Enlaces.CORREO, style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp))
                 androidx.compose.material3.OutlinedButton(onClick = { abrir(arviko.app.Enlaces.CONTACTO) },
                     modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                    androidx.compose.material3.Icon(Iconos.Mensaje, null, Modifier.size(18.dp))
-                    Text("  Reportar un fallo o sugerir una función")
+                    androidx.compose.material3.Icon(Iconos.Github, null, Modifier.size(18.dp))
+                    Text("  Reportar en GitHub (con cuenta)")
                 }
                 arviko.app.Enlaces.DONAR?.let { url ->
                     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colores.outlineVariant)
@@ -379,6 +400,9 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
             }
 
         }
+        // Versión y «Buscar actualizaciones»: siempre a la vista, sin desplegar (0.20, decisión de Roz).
+        val versionApp = remember { runCatching { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }.getOrNull() ?: "?" }
+        TarjetaVersion(versionApp, Modifier.padding(vertical = 8.dp))
         // Síguenos: siempre a la vista (no plegable), con el logo de cada red.
         Bloque("Síguenos", null) {
             Text("Novedades, consejos y avisos de ARVIKO Shop.", style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
@@ -390,6 +414,9 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 androidx.compose.material3.FilledTonalButton(onClick = { abrirRed(arviko.app.Enlaces.WHATSAPP) }, modifier = Modifier.weight(1f)) {
                     androidx.compose.material3.Icon(Iconos.Whatsapp, null, Modifier.size(18.dp)); Text("  Canal")
                 }
+            }
+            androidx.compose.material3.FilledTonalButton(onClick = { abrirRed(arviko.app.Enlaces.WEB) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                androidx.compose.material3.Icon(Iconos.Web, null, Modifier.size(18.dp)); Text("  Página web")
             }
             arviko.app.Enlaces.GITHUB_REPO?.let { url ->
                 androidx.compose.material3.OutlinedButton(onClick = { abrirRed(url) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -448,7 +475,8 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
         )
     }
     restaurarDe?.let { uri ->
-        val cifrada = remember(uri) { tareas.tipoDeCopia(contexto, uri) == arviko.app.BaseCifrada.Copia.Cifrada }
+        val tipoCopia = remember(uri) { tareas.tipoDeCopia(contexto, uri) }
+        val cifrada = tipoCopia == arviko.app.BaseCifrada.Copia.Cifrada
         var contrasena by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { restaurarDe = null },
@@ -457,6 +485,11 @@ fun PantallaAjustes(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema) ->
                 Column {
                     Text("Lo que tienes ahora en ARVIKO se sustituye por lo de la copia. La app se cerrará y tendrás que volver a abrirla.")
                     if (cifrada) CampoContrasena(contrasena, { contrasena = it }, "Contraseña de la copia", Modifier.fillMaxWidth().padding(top = 8.dp))
+                    // Copias de antes de la 0.14: no van cifradas (auditoría de seguridad, S-1).
+                    if (tipoCopia == arviko.app.BaseCifrada.Copia.EnClaro) Text(
+                        "Esta copia es antigua y no está cifrada: quien tenga el archivo puede leerla. Después de restaurarla, " +
+                            "borra ese archivo y guarda una copia nueva (con contraseña).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = { TextButton(enabled = !cifrada || contrasena.isNotEmpty(), onClick = {

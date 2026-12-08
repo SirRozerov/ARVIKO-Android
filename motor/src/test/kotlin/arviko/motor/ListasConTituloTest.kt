@@ -24,7 +24,7 @@ class ListasConTituloTest {
             🛵 DOMICILIO GRATIS
         """.trimIndent())
         assertTrue(os.all { it.precio != null }, os.toString())
-        assertEquals(listOf("muslo de pollo" to 9300.0, "muslo de pollo" to 1050.0, "sazon" to 80.0), os.map { it.producto to it.precio!!.valor })
+        assertEquals(listOf("muslo y contramuslo de pollo" to 9300.0, "muslo de pollo" to 1050.0, "sazon" to 80.0), os.map { it.producto to it.precio!!.valor })
     }
 
     @Test fun `un titulo de seccion no es una oferta y cada linea tiene su precio con guion`() {
@@ -37,7 +37,7 @@ class ListasConTituloTest {
         """.trimIndent())
         assertEquals(listOf(9100.0, 4100.0, 4400.0, 780.0), os.map { it.precio!!.valor })
         // Los contramuslos son su propio producto desde la 0.18.1 (prueba real, 5 dic 2026).
-        assertEquals(listOf("muslo de pollo", "contramuslo de pollo", "muslo de pollo", "picadillo"), os.map { it.producto })
+        assertEquals(listOf("muslo y contramuslo de pollo", "contramuslo de pollo", "muslo de pollo", "picadillo"), os.map { it.producto })
     }
 
     @Test fun `una linea sin precio que dice si hay o no se conserva`() {

@@ -18,7 +18,7 @@ MB="$(( ($(stat -c %s "$APK") + 524288) / 1048576 ))"
 REPO="SirRozerov/ARVIKO-Android"
 
 cat <<EOF
-# ARVIKO Shop beta $VERSION
+# ARVIKO Shop $VERSION
 
 ARVIKO Shop busca y compara precios en los grupos de compraventa de Telegram que tú eliges. Todo se guarda solo en tu teléfono. Esta versión se instala **encima de la anterior sin perder nada**: tus grupos, tu lista, tus favoritos y tus ajustes se conservan.
 
@@ -28,10 +28,10 @@ $(sed -e 's/[[:space:]]*$//' "$CAMBIOS")
 
 ## Instalación
 
-1. Descarga **ARVIKO-Shop-beta-$VERSION.apk** ($MB MB) aquí abajo, en *Assets*.
+1. Descarga **ARVIKO-Shop-$VERSION.apk** ($MB MB) aquí abajo, en *Assets*.
 2. Ábrelo en el teléfono y toca **Instalar**. Si Android lo pide, permite instalar desde esa fuente.
    Si Google Play Protect avisa de que puede ser dañina, toca **Más detalles** → **Instalar de todos modos** (pasa con muchas apps que no vienen de Play Store).
-3. Si ya tienes ARVIKO 0.18 o posterior, también puedes usar **Ajustes → Acerca de → Descargar la versión nueva**: te lleva directo al archivo.
+3. Si ya tienes ARVIKO 0.18 o posterior, también puedes usar **Ajustes → Buscar actualizaciones**: te lleva directo al archivo.
 
 Necesita Android 7 o posterior, de 64 bits.
 

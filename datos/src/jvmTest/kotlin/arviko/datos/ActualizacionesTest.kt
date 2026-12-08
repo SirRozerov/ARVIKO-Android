@@ -57,4 +57,18 @@ class ActualizacionesTest {
         assertEquals(null, Actualizaciones.apkDe(conApk(), "0.19.0-prueba"))
         assertEquals(null, Actualizaciones.apkDe("no es json", "0.18.0-prueba"))
     }
+
+    /** Desde la 0.20 la versión es normal (sin «-prueba» ni prerelease): las versiones viejas la encuentran igual. */
+    @Test fun `una 0_19 de prueba encuentra la 0_20 normal y su apk`() {
+        val lista = """[
+          {"tag_name":"v0.20.0","html_url":"https://github.com/SirRozerov/ARVIKO-Android/releases/tag/v0.20.0","draft":false,"prerelease":false,
+           "body":"**SHA-256:** `$sha`","assets":[{"name":"ARVIKO-Shop-0.20.0.apk","size":27000000,
+           "browser_download_url":"https://github.com/SirRozerov/ARVIKO-Android/releases/download/v0.20.0/ARVIKO-Shop-0.20.0.apk"}]},
+          {"tag_name":"v0.19.0-prueba","html_url":"https://github.com/SirRozerov/ARVIKO-Android/releases/tag/v0.19.0-prueba","draft":false,"prerelease":true}
+        ]"""
+        val nueva = Actualizaciones.interpretar(200, lista, "0.19.0-prueba") as EstadoActualizacion.Nueva
+        assertEquals("0.20.0", nueva.version)
+        assertEquals(27000000, Actualizaciones.apkDe(lista, nueva.version)!!.bytes)
+        assertEquals(EstadoActualizacion.AlDia, Actualizaciones.interpretar(200, lista, "0.20.0"))
+    }
 }

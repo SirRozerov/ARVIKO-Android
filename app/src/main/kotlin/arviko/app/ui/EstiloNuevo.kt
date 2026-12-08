@@ -90,7 +90,7 @@ fun MejorPrecio(f: FilaOferta, alAbrir: () -> Unit, modifier: Modifier = Modifie
             Mascota(Escena.SORPRESA, 60.dp)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text("MEJOR PRECIO", style = MaterialTheme.typography.labelLarge, color = verde, fontWeight = FontWeight.Bold)
-                Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(tituloOferta(f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(precioPrincipal(f), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS), fontWeight = FontWeight.ExtraBold)
                 if (unitarioCorto(f) != null) importeTexto(f)?.let {
                     Text("$it ${monedaTexto(f)} en total", style = MaterialTheme.typography.bodySmall)
@@ -107,7 +107,7 @@ fun MejorPrecio(f: FilaOferta, alAbrir: () -> Unit, modifier: Modifier = Modifie
  */
 @Composable
 fun FilaCompacta(f: FilaOferta, maximo: Double?, esMejor: Boolean, alAbrir: () -> Unit, alAnadir: (() -> Unit)?, enLista: Boolean,
-                 modifier: Modifier = Modifier) {
+                 modifier: Modifier = Modifier, zona: String? = null, bajo: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val verde = verdeAhorro()
     val valor = valorComparable(f)
@@ -116,9 +116,17 @@ fun FilaCompacta(f: FilaOferta, maximo: Double?, esMejor: Boolean, alAbrir: () -
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(onClickLabel = "Ver la oferta", onClick = alAbrir).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp)
                 .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                IconoCategoria(f.categoria, Modifier.padding(end = 10.dp), tamano = 36.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${grupoCorto(f.grupo)} · ${fechaRelativa(f)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                    Text(tituloOferta(f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val nueva = esNueva(f)
+                    if (bajo || nueva || posiblementeVendido(f)) Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val a = LocalAvisos.current
+                        if (bajo) Etiqueta("Bajó", Iconos.Abajo, verde.copy(alpha = 0.16f), verde)
+                        if (nueva) Etiqueta("Nuevo", null, c.secondaryContainer, c.onSecondaryContainer)
+                        if (posiblementeVendido(f)) Etiqueta("¿Vendido?", null, a.dudosoFondo, a.dudosoTexto)
+                    }
+                    Text(listOfNotNull(grupoCorto(f.grupo), zona, fechaRelativa(f)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (proporcion != null) Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                         .background(c.surfaceContainerHighest).clearAndSetSemantics { }) {
@@ -126,7 +134,7 @@ fun FilaCompacta(f: FilaOferta, maximo: Double?, esMejor: Boolean, alAbrir: () -
                     }
                 }
                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 10.dp)) {
-                    importeTexto(f)?.let { Text("$it", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = CIFRAS), fontWeight = FontWeight.ExtraBold) }
+                    importeTexto(f)?.let { Text("$it", style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS), fontWeight = FontWeight.ExtraBold) }
                     Text(unitarioCorto(f) ?: monedaTexto(f), style = MaterialTheme.typography.labelMedium, color = c.secondary, fontWeight = FontWeight.Bold)
                 }
             }

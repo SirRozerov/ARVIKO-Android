@@ -32,8 +32,12 @@ if [ -n "$OFICIAL" ]; then
     && { echo "✗ lleva la clave oficial SIN enmascarar"; fallos=1; } || echo "✓ clave oficial nunca en claro"
 fi
 # (Las rutas /home/runner de TDLib vienen de su compilación en GitHub Actions: no son de este equipo.)
-for p in "/home/$USER" "rozerov@" "@gmail.com"; do
+for p in "/home/$USER" "rozerov@"; do
   contiene "$p" && { echo "✗ contiene «$p»"; fallos=1; }
 done
+# El correo del PROYECTO (arviko.app@gmail.com, botón «Escribir por correo» de la 0.20) sí va en el APK;
+# cualquier otro @gmail.com sería un correo personal y no se publica.
+otros="$(grep -raoE -- '[A-Za-z0-9._%+-]+@gmail\.com' "$TMP/apk" 2>/dev/null | sed 's/^[^:]*://' | grep -vxF 'arviko.app@gmail.com' | sort -u | head -3 || true)"
+[ -n "$otros" ] && { echo "✗ contiene un correo @gmail.com que no es el del proyecto"; fallos=1; }
 [ $fallos -eq 0 ] && echo "✓ sin rutas de este equipo ni correos personales"
 exit $fallos

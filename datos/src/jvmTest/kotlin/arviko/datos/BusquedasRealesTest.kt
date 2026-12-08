@@ -50,7 +50,9 @@ class BusquedasRealesTest {
                 r.filas.take(25).forEach { f ->
                     val precio = f.precioCentimos?.let { "%.0f %s".format(it / 100.0, f.moneda ?: "?") } ?: "sin precio"
                     val seg = repo.textoDe(f)?.let { t -> extractor.extraer(arviko.motor.modelo.Publicacion("p", "g", null, t)).ofertas.getOrNull(f.indice)?.textoSegmento }
-                    informe.appendLine("   ${f.producto} | $precio | ${f.grupo.take(18)} | ${f.fechaDia?.let(java.time.LocalDate::ofEpochDay)} | ${seg?.take(110)}")
+                    val cant = f.cantidadOriginal?.let { "%s %s".format(if (it % 1.0 == 0.0) it.toLong().toString() else it.toString(), f.unidadOriginal ?: "") } ?: "-"
+                    val porUnidad = f.precioUnitario?.let { "%.0f/%s".format(it, f.unidadBase ?: "?") } ?: "-"
+                    informe.appendLine("   ${f.producto}${f.descripcion?.let { " [$it]" } ?: ""} | $precio | $cant | $porUnidad | ${f.grupo.take(18)} | ${f.fechaDia?.let(java.time.LocalDate::ofEpochDay)} | ${seg?.take(110)}")
                 }
             }
             db.close()

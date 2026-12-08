@@ -173,7 +173,7 @@ internal object AsistenteClaves {
             Text(if (e.web == null) "Abrir la página de Telegram aquí" else "Volver a la página de Telegram")
         }
         TextButton(onClick = { abrirEnNavegador(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Prefiero abrirla en mi navegador") }
-        Text("La página es my.telegram.org, la oficial de Telegram. ARVIKO no ve lo que escribes en ella. El código de entrada te llega a tu app de Telegram: no se lo des a nadie.",
+        Text("La página es my.telegram.org, la oficial de Telegram. ARVIKO solo mira en qué paso estás para guiarte: no guarda ni envía lo que escribes. El código de entrada te llega a tu app de Telegram: no se lo des a nadie.",
             style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
 
         Campos(e, Modifier.padding(top = 12.dp))

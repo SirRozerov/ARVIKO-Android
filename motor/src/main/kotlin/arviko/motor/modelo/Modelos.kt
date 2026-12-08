@@ -68,6 +68,8 @@ data class Oferta(
     /** Medicamento controlado (benzodiacepinas, opioides…). Implica [esMedicamento]. */
     val medicamentoControlado: Boolean = false,
     val tipo: TipoAnuncio = TipoAnuncio.VENTA,
+    /** Tipo, marca u origen que el anuncio pone tras el nombre («guyanes» en «arroz guyanes»). Solo para mostrar. */
+    val descripcion: String? = null,
 ) {
     /**
      * Precio por unidad base; solo existe si hay precio y cantidad. Se redondea a 4

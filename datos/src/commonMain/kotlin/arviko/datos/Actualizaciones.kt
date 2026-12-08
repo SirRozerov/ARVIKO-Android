@@ -14,14 +14,14 @@ sealed interface EstadoActualizacion {
 }
 
 /**
- * Comprobación de versión nueva en GitHub: al pulsar «Buscar actualizaciones» y una vez al día si
+ * Comprobación de versión nueva en GitHub: al pulsar «Buscar actualizaciones» y cada 6 horas si
  * el aviso de versiones está encendido (4 dic 2026). Una petición GET a la lista pública de
  * lanzamientos, sin tokens ni datos del usuario. Solo descarga el APK si la persona pulsa
  * «Actualizar ahora» y confirma; instalarlo lo hace siempre Android, con su botón «Instalar».
  */
 object Actualizaciones {
     const val REPOSITORIO = "SirRozerov/ARVIKO-Android"
-    /** Incluye las versiones de prueba (prerelease): hoy todas lo son. */
+    /** Incluye también las antiguas versiones de prueba (prerelease); desde la 0.20 son versiones normales. */
     const val URL_API = "https://api.github.com/repos/$REPOSITORIO/releases?per_page=10"
     const val URL_LANZAMIENTOS = "https://github.com/$REPOSITORIO/releases"
 

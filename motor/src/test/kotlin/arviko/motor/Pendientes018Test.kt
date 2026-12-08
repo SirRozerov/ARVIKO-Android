@@ -34,9 +34,9 @@ class Pendientes018Test {
         assertEquals(4300.0, o[1].precio!!.valor)
     }
 
-    @Test fun `muslos y contramuslos juntos siguen siendo muslo`() {
+    @Test fun `muslos y contramuslos juntos son su propio producto (0 20)`() {
         val o = ofertas("Jabas de pollo de 5lbs de muslos y contramuslos grandes en \$4700.").single()
-        assertEquals("muslo de pollo", o.productoBase)
+        assertEquals("muslo y contramuslo de pollo", o.productoBase)
     }
 
     @Test fun `contramuslos sueltos`() {

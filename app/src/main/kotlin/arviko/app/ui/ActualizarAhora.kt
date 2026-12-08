@@ -55,10 +55,10 @@ internal fun pasosDescarga(megas: String): String =
 /**
  * Descargar la versión nueva sin complicaciones (decisión del proyecto, 5 dic 2026): busca el enlace
  * DIRECTO al APK de esa versión y lo abre en el navegador, que lo descarga en un toque. Si no lo
- * encuentra, ofrece la página de esa versión (no la lista general). [alGithub] abre esa página.
+ * encuentra, ofrece la página web de ARVIKO (0.20, decisión de Roz: no mandar a GitHub). [alWeb] la abre.
  */
 @Composable
-fun ActualizarAhora(version: String, alGithub: () -> Unit, alCerrar: () -> Unit) {
+fun ActualizarAhora(version: String, alWeb: () -> Unit, alCerrar: () -> Unit) {
     val c = LocalContext.current
     val alcance = rememberCoroutineScope()
     var paso by remember { mutableStateOf<PasoActualizar>(PasoActualizar.Buscando) }
@@ -68,9 +68,9 @@ fun ActualizarAhora(version: String, alGithub: () -> Unit, alCerrar: () -> Unit)
         alcance.launch {
             paso = try {
                 Actualizador.apkDe(version)?.let { PasoActualizar.Listo(it) }
-                    ?: PasoActualizar.Fallo("No encontré el archivo de esta versión. Ábrela en GitHub y toca el archivo que acaba en .apk.")
+                    ?: PasoActualizar.Fallo("No encontré el archivo de esta versión. Descárgala desde la página web de ARVIKO.")
             } catch (e: ErrorActualizacion) { PasoActualizar.Fallo(e.message.orEmpty()) }
-            catch (e: java.io.IOException) { PasoActualizar.Fallo("Sin conexión o GitHub no responde. Prueba más tarde.") }
+            catch (e: java.io.IOException) { PasoActualizar.Fallo("Sin conexión o el servidor no responde. Prueba más tarde.") }
         }
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { buscar() }
@@ -89,7 +89,7 @@ fun ActualizarAhora(version: String, alGithub: () -> Unit, alCerrar: () -> Unit)
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (p) {
                     PasoActualizar.Buscando -> {
-                        Text("Buscando el archivo de la versión $version en GitHub.", style = MaterialTheme.typography.bodyLarge)
+                        Text("Buscando el archivo de la versión $version.", style = MaterialTheme.typography.bodyLarge)
                         LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
                     }
                     is PasoActualizar.Listo -> {
@@ -114,7 +114,7 @@ fun ActualizarAhora(version: String, alGithub: () -> Unit, alCerrar: () -> Unit)
                     is PasoActualizar.Listo -> Button(onClick = { if (abrirDescarga(c, p.apk.url)) alCerrar() }, modifier = ancho) {
                         Text("Descargar ${mb(p.apk.bytes)}")
                     }
-                    is PasoActualizar.Fallo -> Button(onClick = { alGithub(); alCerrar() }, modifier = ancho) { Text("Abrir la versión en GitHub") }
+                    is PasoActualizar.Fallo -> Button(onClick = { alWeb(); alCerrar() }, modifier = ancho) { Text("Ir a la página web") }
                     else -> {}
                 }
                 if (p is PasoActualizar.Listo) TextButton(onClick = { copiar(c, p.apk.sha256) }, modifier = ancho) { Text("Copiar la huella") }

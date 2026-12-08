@@ -41,11 +41,11 @@ class ArvikoApp : Application() {
     override fun onCreate() { super.onCreate(); ciudad = ajustes.ciudad; arviko.app.ui.Peso.modo = ajustes.modoPeso
         arviko.app.ui.Conversion.modo = ajustes.modoConversion; arviko.app.ui.Conversion.tasaMia = ajustes.tasaMia
         arviko.app.ui.ModoFacil.activo = ajustes.modoFacil
-        // Estilo de Buscar, Lista y Tendencias: quien ya usaba la app sigue con el clásico; quien la
-        // instala por primera vez empieza con el nuevo (decisión del proyecto, 4 dic 2026).
-        if (ajustes.estilo == null) ajustes.estilo = if (ajustes.guiaVista) "clasico" else "nuevo"
-        arviko.app.ui.Estilo.nuevo = ajustes.estilo == "nuevo"
+        // 0.20: un solo estilo para todos (decisión de Roz, 7 dic 2026). El clásico ya no se ofrece.
+        ajustes.estilo = "nuevo"
+        arviko.app.ui.Estilo.nuevo = true
         arviko.app.ui.Animaciones.reducir = ajustes.reducirAnimaciones
+        arviko.app.ui.NegroPuro.activo = ajustes.negroPuro
         AvisoVersion.programar(this, ajustes.avisoVersion) }
     /**
      * Arranque más rápido (decisión del proyecto, 4 dic 2026): la base cifrada se abre en segundo plano
@@ -132,6 +132,10 @@ class Ajustes(private val prefs: android.content.SharedPreferences) {
     var versionVistaEnApp: String?
         get() = prefs.getString("version_vista_app", null)
         set(v) { prefs.edit().putString("version_vista_app", v).apply() }
+    /** Fondo negro puro en el tema oscuro (ahorra batería en pantallas OLED). Apagado de fábrica. */
+    var negroPuro: Boolean
+        get() = prefs.getBoolean("negro_puro", false)
+        set(v) { prefs.edit().putBoolean("negro_puro", v).apply() }
     /** Reducir animaciones: apagada de fábrica, solo la cambia el usuario. */
     var reducirAnimaciones: Boolean
         get() = prefs.getBoolean("reducir_animaciones", false)

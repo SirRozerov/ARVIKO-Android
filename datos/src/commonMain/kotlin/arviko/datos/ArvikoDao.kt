@@ -53,6 +53,8 @@ data class FilaOferta(
     val precioDudoso: Boolean,
     /** Detalles del anuncio entero (domicilio, pago…), codificados; vacío si aún no se han calculado. */
     val detalles: String = "",
+    /** «guyanes» en «arroz guyanes»: para el título de la oferta (0.20). */
+    val descripcion: String? = null,
     /** Veces que se publicó este mismo texto (esquema 8). */
     val veces: Int = 1,
 )
@@ -224,7 +226,7 @@ interface ArvikoDao {
                o.es_medicamento AS esMedicamento, o.medicamento_controlado AS medicamentoControlado,
                o.tipo AS tipo, o.indice AS indice, m.huella_texto AS huellaTexto,
                g.chat_id_origen AS chatIdOrigen, g.tipo_origen AS tipoOrigen, o.moneda_supuesta AS monedaSupuesta,
-               o.precio_dudoso AS precioDudoso, CASE WHEN o.detalles <> '' THEN o.detalles ELSE m.detalles END AS detalles
+               o.precio_dudoso AS precioDudoso, CASE WHEN o.detalles <> '' THEN o.detalles ELSE m.detalles END AS detalles, o.descripcion AS descripcion
         FROM oferta o
         JOIN producto p ON p.id = o.producto_id
         JOIN mensaje m ON m.id = o.mensaje_id
@@ -276,7 +278,7 @@ interface ArvikoDao {
                o.es_medicamento AS esMedicamento, o.medicamento_controlado AS medicamentoControlado,
                o.tipo AS tipo, o.indice AS indice, m.huella_texto AS huellaTexto,
                g.chat_id_origen AS chatIdOrigen, g.tipo_origen AS tipoOrigen, o.moneda_supuesta AS monedaSupuesta,
-               o.precio_dudoso AS precioDudoso, CASE WHEN o.detalles <> '' THEN o.detalles ELSE m.detalles END AS detalles
+               o.precio_dudoso AS precioDudoso, CASE WHEN o.detalles <> '' THEN o.detalles ELSE m.detalles END AS detalles, o.descripcion AS descripcion
         FROM favorito fv
         JOIN grupo g ON g.id = fv.grupo_id
         JOIN mensaje m ON m.grupo_id = fv.grupo_id AND m.mensaje_id_origen = fv.mensaje_id_origen

@@ -68,7 +68,7 @@ private val Claro = lightColorScheme(
     tertiary = Color(0xFFB06A00), onTertiary = Color.White,
     background = Color(0xFFFFF7EE), onBackground = Color(0xFF22264A),
     surface = Color(0xFFFFF7EE), onSurface = Color(0xFF22264A),
-    surfaceVariant = Color(0xFFF2ECFF), onSurfaceVariant = Color(0xFF5F6485), // 5,4:1 sobre el fondo claro (mínimo 4,5)
+    surfaceVariant = Color(0xFFF2ECFF), onSurfaceVariant = Color(0xFF4C5174), // 0.20: más contraste (≈7:1) para leer con sol fuerte
     surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFBF6),
     surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF2ECFF),
     surfaceContainerHighest = Color(0xFFE9E2FB),
@@ -137,10 +137,24 @@ private fun tipografia(): Typography {
     )
 }
 
+/**
+ * Negro puro (0.20): en pantallas OLED (la mayoría de los móviles de gama media y alta) un píxel negro
+ * va apagado y no gasta batería. Opcional: en Ajustes → Apariencia.
+ */
+object NegroPuro {
+    var activo by androidx.compose.runtime.mutableStateOf(false)
+}
+
+private val OscuroNegro = Oscuro.copy(
+    background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF07080F), surfaceContainer = Color(0xFF0D0F1C), surfaceContainerHigh = Color(0xFF161A2E),
+    surfaceContainerHighest = Color(0xFF1F2440), surfaceVariant = Color(0xFF161A2E),
+)
+
 @Composable
 fun TemaArviko(oscuro: Boolean = true, contenido: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAvisos provides if (oscuro) AvisosOscuro else AvisosClaro) {
-        MaterialTheme(colorScheme = if (oscuro) Oscuro else Claro, typography = tipografia(), shapes = Formas, content = contenido)
+        MaterialTheme(colorScheme = if (oscuro) (if (NegroPuro.activo) OscuroNegro else Oscuro) else Claro, typography = tipografia(), shapes = Formas, content = contenido)
     }
 }
 

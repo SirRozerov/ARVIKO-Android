@@ -37,7 +37,8 @@ class Bloqueo(contexto: Context) {
         val fallos = prefs.getInt("fallos", 0)
         if (fallos < 5) return 0
         val total = 30L shl ((fallos - 5).coerceAtMost(6))
-        return ((prefs.getLong("ultimo_fallo", 0) + total * 1000 - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+        return esperaRestante(total, prefs.getLong("ultimo_fallo", 0), System.currentTimeMillis(),
+            prefs.getLong("ultimo_fallo_mono", -1), android.os.SystemClock.elapsedRealtime())
     }
 
     fun comprobar(pin: String): Boolean {
@@ -46,7 +47,8 @@ class Bloqueo(contexto: Context) {
         val guardada = prefs.getString("pin_huella", null)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) } ?: return false
         val ok = MessageDigest.isEqual(derivar(pin, sal), guardada)
         if (ok) { prefs.edit().putInt("fallos", 0).apply(); bloqueada = false }
-        else prefs.edit().putInt("fallos", prefs.getInt("fallos", 0) + 1).putLong("ultimo_fallo", System.currentTimeMillis()).apply()
+        else prefs.edit().putInt("fallos", prefs.getInt("fallos", 0) + 1).putLong("ultimo_fallo", System.currentTimeMillis())
+            .putLong("ultimo_fallo_mono", android.os.SystemClock.elapsedRealtime()).apply()
         return ok
     }
 
@@ -72,5 +74,20 @@ class Bloqueo(contexto: Context) {
     companion object {
         const val MINUTOS_GRACIA = 1
         fun valido(pin: String) = pin.length in 4..8 && pin.all(Char::isDigit)
+
+        /**
+         * Segundos de espera que quedan tras un fallo (auditoría de seguridad, A-3). No basta el reloj del
+         * teléfono: si se adelanta la hora, la espera desaparecería. Se usa también el tiempo desde el
+         * arranque ([monoAhora], que no se puede cambiar) y manda el mayor de los dos. Si el reloj va hacia
+         * atrás respecto al fallo, se cuenta la espera entera.
+         * @param mono tiempo desde el arranque en el fallo (-1 si no se guardó: versiones anteriores).
+         */
+        fun esperaRestante(totalSeg: Long, fallo: Long, ahora: Long, mono: Long, monoAhora: Long): Long {
+            val ms = totalSeg * 1000
+            val porReloj = if (ahora < fallo) ms else fallo + ms - ahora
+            // Si monoAhora < mono, el teléfono se reinició: solo queda el reloj.
+            val porArranque = if (mono >= 0 && monoAhora >= mono) mono + ms - monoAhora else 0
+            return (maxOf(porReloj, porArranque) / 1000).coerceAtLeast(0)
+        }
     }
 }

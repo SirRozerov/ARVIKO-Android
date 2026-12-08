@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publica una versión en el repositorio PÚBLICO de GitHub (SirRozerov/ARVIKO-Android) en un solo
 # paso: pone al día la copia pública, sube el código y crea la release con el APK
-# ARVIKO-Shop-beta-X.Y.Z.apk y su SHA-256 en las notas. Lo ejecuta la persona dueña del repositorio
+# ARVIKO-Shop-X.Y.Z.apk y su SHA-256 en las notas. Lo ejecuta la persona dueña del repositorio
 # con su sesión de `gh`. No muestra tokens.
 #
 # Solo sube desde ~/Proyectos/ARVIKO-publico (un único historial limpio). Nunca desde la carpeta de
@@ -12,7 +12,7 @@
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 VERSION="${1:?Indica la versión, p. ej. 0.17.7}"
-NOTAS="${2:-ARVIKO Shop beta $VERSION.}"
+NOTAS="${2:-ARVIKO Shop $VERSION.}"
 REPO="SirRozerov/ARVIKO-Android"
 COPIA="$HOME/Proyectos/ARVIKO-publico"
 # Primer commit del historial público: si la copia no desciende de él, no es la copia limpia.
@@ -40,17 +40,17 @@ echo "3/5 Poniendo al día la copia pública…"
 echo "4/5 Subiendo el código…"
 git -C "$COPIA" push -u origin main
 
-PUBLICO="$(mktemp -d)/ARVIKO-Shop-beta-$VERSION.apk"; cp "$APK" "$PUBLICO"
+PUBLICO="$(mktemp -d)/ARVIKO-Shop-$VERSION.apk"; cp "$APK" "$PUBLICO"
 # Novedades: un archivo (lo que deja lista.sh) o, por compatibilidad, el texto tal cual.
 CAMBIOS="$(mktemp)"
 if [ -f "$NOTAS" ]; then cp "$NOTAS" "$CAMBIOS"; else printf '%s\n' "$NOTAS" > "$CAMBIOS"; fi
 NOTAS_COMPLETAS="$(mktemp)"
 "$RAIZ/scripts/notas-release.sh" "$VERSION" "$CAMBIOS" "$PUBLICO" > "$NOTAS_COMPLETAS"
-echo "5/5 Publicando la versión v$VERSION-prueba con el APK…"
-if "$GH" release view "v$VERSION-prueba" -R "$REPO" >/dev/null 2>&1; then
-  echo "La versión v$VERSION-prueba ya existía: no la toco."
+echo "5/5 Publicando la versión v$VERSION con el APK…"
+if "$GH" release view "v$VERSION" -R "$REPO" >/dev/null 2>&1; then
+  echo "La versión v$VERSION ya existía: no la toco."
 else
-  (cd "$COPIA" && "$GH" release create "v$VERSION-prueba" "$PUBLICO" -R "$REPO" \
-     --title "ARVIKO Shop beta $VERSION" --prerelease --notes-file "$NOTAS_COMPLETAS")
+  (cd "$COPIA" && "$GH" release create "v$VERSION" "$PUBLICO" -R "$REPO" \
+     --title "ARVIKO Shop $VERSION" --latest --notes-file "$NOTAS_COMPLETAS")
 fi
-echo "Listo: https://github.com/$REPO/releases/tag/v$VERSION-prueba"
+echo "Listo: https://github.com/$REPO/releases/tag/v$VERSION"

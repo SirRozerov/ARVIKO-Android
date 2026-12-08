@@ -35,7 +35,7 @@ class AvisoVersion(contexto: Context, parametros: WorkerParameters) : CoroutineW
                 app.ajustes.versionPendiente = e.version; app.ajustes.enlacePendiente = e.enlace
                 app.ajustes.ultimaComprobacionVersion = System.currentTimeMillis() / 1000
                 if (app.ajustes.versionAvisada != e.version) {
-                    avisar(app, e.version, e.enlace)
+                    avisar(app, e.version)
                     app.ajustes.versionAvisada = e.version
                 }
                 Result.success()
@@ -51,6 +51,8 @@ class AvisoVersion(contexto: Context, parametros: WorkerParameters) : CoroutineW
     }
 
     companion object {
+        /** Extra de la notificación: versión que se abre en «Descargar la versión nueva». */
+        const val EXTRA_ACTUALIZAR = "arviko.actualizar"
         /** Horas entre preguntas a GitHub: una versión nueva se ve el mismo día (5 dic 2026). Cada pregunta son pocos KB. */
         const val HORAS_ENTRE_COMPROBACIONES = 6L
         private const val NOMBRE = "aviso-version-6h"
@@ -67,20 +69,22 @@ class AvisoVersion(contexto: Context, parametros: WorkerParameters) : CoroutineW
             wm.enqueueUniquePeriodicWork(NOMBRE, ExistingPeriodicWorkPolicy.KEEP, pedido)
         }
 
-        private fun avisar(c: Context, version: String, enlace: String) {
+        private fun avisar(c: Context, version: String) {
             if (!Notificaciones.permitidas(c)) return
             runCatching {
                 val nm = c.getSystemService(NotificationManager::class.java)
                 if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CANAL) == null)
                     nm.createNotificationChannel(NotificationChannel(CANAL, "Versiones nuevas", NotificationManager.IMPORTANCE_LOW))
-                // Solo se abre la página de GitHub en el navegador; la app no descarga nada sola.
-                val abrir = Intent(Intent.ACTION_VIEW, Uri.parse(enlace)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Abre ARVIKO directo en «Descargar la versión nueva» (0.20, decisión de Roz: nada de GitHub).
+                // La app no descarga nada sola: el navegador baja el archivo cuando la persona toca «Descargar».
+                val abrir = Intent(c, MainActivity::class.java).putExtra(EXTRA_ACTUALIZAR, version)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 val pi = PendingIntent.getActivity(c, 7, abrir, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 @Suppress("DEPRECATION")
                 val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CANAL) else Notification.Builder(c)
                 nm.notify(900, b.setSmallIcon(R.drawable.ic_notificacion).setColor(0xFF0A6CFF.toInt())
                     .setContentTitle("Hay una versión nueva de ARVIKO")
-                    .setContentText("Versión $version. Toca para verla en GitHub.")
+                    .setContentText("Versión $version. Toca para descargarla.")
                     .setAutoCancel(true).setContentIntent(pi).build())
             }
         }

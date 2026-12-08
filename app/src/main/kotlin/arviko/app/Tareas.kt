@@ -247,6 +247,8 @@ class Tareas(private val app: ArvikoApp) {
 
     /** Búsqueda que pidió abrir una notificación; Buscar la toma y la pone a null. */
     var consultaPendiente by mutableStateOf<String?>(null)
+    /** Versión a descargar al tocar el aviso de versión nueva: abre directo «Descargar» (0.20, decisión de Roz). */
+    var actualizarPendiente by mutableStateOf<String?>(null)
 
     /**
      * Revisa las alertas de precio y las de búsquedas guardadas tras importar, recalcular o leer

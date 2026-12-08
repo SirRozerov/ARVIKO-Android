@@ -7,9 +7,11 @@ ARVIKO Shop usa la API de Telegram y forma parte del ecosistema de Telegram, per
 
 ## Qué hace con tus datos
 
-- **Tu cuenta de Telegram.** Entras con tu número y el código de Telegram, usando tus propias claves
-  de Telegram (api_id y api_hash). La sesión y las claves se guardan cifradas en tu teléfono.
-  ARVIKO no las envía a nadie más que a Telegram.
+- **Tu cuenta de Telegram.** Entras con tu número y el código que te manda Telegram. Para conectarse
+  a Telegram, ARVIKO usa por defecto su propia clave de app (api_id y api_hash de ARVIKO Shop), que va
+  dentro de la app. Si lo prefieres, puedes poner tus propias claves en Ajustes → Telegram → Opciones
+  avanzadas. La sesión y tus claves, si las pones, se guardan cifradas en tu teléfono. ARVIKO no las
+  envía a nadie más que a Telegram.
 - **Los grupos.** ARVIKO solo lee los grupos que eliges. No envía mensajes, no marca nada como leído,
   no se une a grupos y no lee chats privados ni canales.
 - **Lo que guarda.** De cada anuncio guarda el texto y las ofertas que encuentra (producto, precio,
@@ -29,13 +31,20 @@ ARVIKO Shop usa la API de Telegram y forma parte del ecosistema de Telegram, per
 
 - **Telegram**, para leer los grupos que elegiste.
 - **GitHub**, para saber si hay una versión nueva: cuando pulsas «Buscar actualizaciones» y, si
-  está encendido «Avisarme de versiones nuevas» (Ajustes → Acerca de), una vez al día. Es una
+  está encendido «Avisarme de versiones nuevas» (Ajustes → Acerca de), cada 6 horas como mucho y solo con internet. Es una
   consulta a la lista pública de versiones, sin datos tuyos: GitHub solo ve tu dirección IP, como
   cualquier página web. Puedes apagarlo en ese mismo interruptor. ARVIKO no descarga ni instala nada sola.
-- **GitHub (incidencias y código)**, solo si pulsas «Reportar un fallo o sugerir una función» o el botón de GitHub: se abre en tu
+- **GitHub (incidencias y código)**, solo si pulsas «Reportar en GitHub» o el botón de GitHub: se abre en tu
   navegador; ARVIKO no envía nada.
-- **my.telegram.org**, solo dentro del asistente, para que crees tus claves. ARVIKO no lee esa página;
-  tú copias las claves.
+- **Página web e Instagram/WhatsApp**, solo si pulsas sus botones en «Síguenos»: se abren en tu
+  navegador o en su app (la web es https://arviko-app.github.io/); ARVIKO no envía nada.
+- **Correo**, solo si pulsas «Escribir por correo»: se abre tu app de correo con un mensaje a
+  arviko.app@gmail.com que ya lleva la versión de ARVIKO y de Android. Tú lo lees, lo cambias y decides
+  si lo envías. ARVIKO no envía nada por su cuenta ni añade tus grupos, ofertas o datos.
+- **my.telegram.org**, solo si eliges usar tus propias claves y abres el asistente. Para guiarte,
+  ARVIKO mira en qué paso estás (por ejemplo, si la página pide el número o ya muestra las claves).
+  No guarda ni envía nada de esa página, ni lo que escribes en ella: tú copias las claves y las pegas.
+  Al terminar se borra la sesión de la página.
 
 ## Copias de seguridad
 
@@ -50,6 +59,6 @@ un sitio seguro. Android no hace copia automática de los datos de ARVIKO.
 
 ## Contacto
 
-Abre una incidencia («issue») en el repositorio de ARVIKO en GitHub, mantenido por **SirRozerov**: https://github.com/SirRozerov/ARVIKO-Android/issues.
+Web del proyecto: https://arviko-app.github.io/. Escribe a **arviko.app@gmail.com** (Ajustes → Acerca de → «Escribir por correo») o abre una incidencia («issue») en el repositorio de ARVIKO en GitHub, mantenido por **SirRozerov**: https://github.com/SirRozerov/ARVIKO-Android/issues.
 
-Última actualización: 4 de diciembre de 2026.
+Última actualización: 7 de diciembre de 2026.

@@ -131,7 +131,7 @@ fun PantallaLista(app: ArvikoApp, modifier: Modifier = Modifier) {
         // Todo comprado: ARVIKO lo celebra.
         if (lista.isNotEmpty() && lista.all { it.hecho }) item {
             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Mascota(Escena.BAILE, 96.dp)
+                Mascota(remember { Escena.baileAlAzar(null) }, 96.dp)
                 Text("¡Lo compraste todo!", style = MaterialTheme.typography.titleMedium)
             }
         }

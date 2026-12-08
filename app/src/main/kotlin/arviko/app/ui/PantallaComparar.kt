@@ -48,10 +48,11 @@ fun PantallaComparar(app: ArvikoApp, producto: String, alVolver: () -> Unit, mod
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = alVolver) { Icon(Iconos.Atras, contentDescription = "Volver") }
-                Column(Modifier.padding(start = 4.dp)) {
+                Column(Modifier.padding(start = 4.dp).weight(1f)) {
                     Text("Comparar", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant)
                     Text(nombreProducto(producto), style = MaterialTheme.typography.headlineSmall)
                 }
+                Mascota(Escena.BOLSA, 56.dp)
             }
         }
         val comp = c

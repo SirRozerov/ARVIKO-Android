@@ -14,4 +14,9 @@ class NombreProductoTest {
         assertEquals("Salchichas pollo", nombreProducto("salchichas pollo"))
         assertEquals("Toallas sanitarias", nombreProducto("toallas sanitarias"))
     }
+
+    @Test fun titulo_con_lo_que_dice_el_anuncio() {
+        assertEquals("Arroz guyanés", nombreProducto("arroz guyanes"))
+        assertEquals("Queso gouda alemán vima", nombreProducto("queso gouda aleman vima"))
+    }
 }

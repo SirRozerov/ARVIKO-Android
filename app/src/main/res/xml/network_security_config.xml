@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Solo HTTPS y solo con los certificados del sistema (no los que instale el usuario). Además de
-     Telegram, la app solo se conecta a api.github.com: al pulsar «Buscar actualizaciones» y una vez
-     al día si está encendido «Avisarme de versiones nuevas» (Ajustes → Acerca de); y a GitHub para
+     Telegram, la app solo se conecta a api.github.com: al pulsar «Buscar actualizaciones» y cada 6 horas
+     como mucho si está encendido «Avisarme de versiones nuevas» (Ajustes → Acerca de); y a GitHub para
      buscar el enlace del APK de «Descargar la versión nueva» (la descarga la hace el navegador). -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">

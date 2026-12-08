@@ -333,6 +333,8 @@ fun PantallaTendencias(app: ArvikoApp, modifier: Modifier = Modifier) {
                 itemVerticalAlignment = Alignment.CenterVertically) {
                 if (ciudades.isNotEmpty()) SelectorCiudad(ciudades, ciudad, app::elegirCiudad)
                 FilterChip(dias == 7, { dias = 7 }, { Text("7 días") })
+                // 15 días (decisión del proyecto, 5 dic 2026): entre la semana y el mes.
+                FilterChip(dias == 15, { dias = 15 }, { Text("15 días") })
                 FilterChip(dias == 30, { dias = 30 }, { Text("30 días") })
             }
         }

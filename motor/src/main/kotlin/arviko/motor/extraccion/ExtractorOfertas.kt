@@ -28,7 +28,7 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
 
     /** @param sinIdentificar línea con precio propio cuyo producto no está en el léxico: es su propia oferta. */
     private data class Segmento(val texto: String, val producto: ProductoDetectado?, val esCombo: Boolean = false,
-                                val sinIdentificar: Boolean = false)
+                                val sinIdentificar: Boolean = false, val nombre: String? = null)
     private data class Segmentacion(val segmentos: List<Segmento>, val cabecera: String)
 
     fun extraer(publicacion: Publicacion): Extraccion {
@@ -120,7 +120,9 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
                     val ultimo = salida.removeAt(salida.lastIndex)
                     salida += ultimo.copy(texto = "${ultimo.texto} $linea")
                 }
-                else -> salida += partirLinea(linea, productos)
+                // «Base para neveras», «dispensador de aceite»: se vende el accesorio, no el producto (0.20).
+                else -> salida += accesorio(linea, productos.first())?.let { listOf(Segmento(linea, null, sinIdentificar = true, nombre = it)) }
+                    ?: partirLinea(linea, productos).flatMap(::partirPresentaciones)
             }
         }
         if (salida.isEmpty()) return Segmentacion(listOf(Segmento(cabecera, null)), cabecera)
@@ -138,6 +140,8 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         val productos = detectados
             .filterIndexed { i, p -> i == 0 || p.canonico != detectados[i - 1].canonico }
             .filterIndexed { i, p -> i == 0 || tokens.getOrNull(p.indiceToken - 1) !in ACOMPANANTES }
+            // «sardina en aceite», «atún en aceite»: lo que va tras «en» describe al anterior (0.20).
+            .filterIndexed { i, p -> i == 0 || tokens.getOrNull(p.indiceToken - 1) != "en" }
             // «traen 10 muslos», «caja de 30 huevos»: un número justo delante cuenta piezas del
             // producto anterior; no es otro producto (y ese número no es un precio).
             // Un número de 100 o más ya es un precio («arroz 1 lb 280, frijoles 1 lb 300»; prueba de la 0.18.1).
@@ -166,6 +170,60 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
             return listOf(Segmento(linea, combo, esCombo = true))
         }
         return unico
+    }
+
+    /**
+     * «Base para neveras», «soporte para tu celular», «dispensador de aceite», «hervidor de huevo»:
+     * antes del primer producto va un accesorio o «para». Devuelve un nombre corto («base para
+     * neveras») o null si la línea vende el producto de verdad. Datos reales, 7 dic 2026.
+     */
+    private fun accesorio(linea: String, primero: ProductoDetectado): String? {
+        val tokens = Texto.tokens(linea)
+        val antes = tokens.take(primero.indiceToken)
+        val k = antes.indexOfFirst { it in ACCESORIOS }
+        val para = antes.indexOf("para")
+        if (k < 0 && para < 0) return null
+        val nucleo = if (k >= 0) antes[k] else antes.take(para).lastOrNull { it !in RELLENO && it.none(Char::isDigit) && it.length > 2 } ?: return null
+        val conector = if (para >= 0 && (k < 0 || para > k)) "para" else "de"
+        return "$nucleo $conector ${tokens[primero.indiceToken]}"
+    }
+
+    /**
+     * Un mismo producto en dos presentaciones con su precio cada una: «aceite de 900 ml a 2550 y
+     * porrones de 17.25 litros a 45000» son dos ofertas. Se corta por «y», «,» u «o» delante de la
+     * segunda cantidad, y solo si cada parte tiene su precio. Las cantidades de pedido mínimo
+     * («a partir de 5 lb») no cuentan. 0.20.
+     */
+    private fun partirPresentaciones(s: Segmento): List<Segmento> {
+        if (s.esCombo || s.producto == null) return listOf(s)
+        val cantidades = Cantidades.buscar(s.texto).filterNot { esPedidoMinimo(s.texto, it) }
+        if (cantidades.size < 2 || cantidades.map { it.valorBase to it.unidadBase }.distinct().size < 2) return listOf(s)
+        val cortes = mutableListOf<Int>()
+        for (k in 1 until cantidades.size) {
+            val desde = cantidades[k - 1].tramo.fin; val hasta = cantidades[k].tramo.inicio
+            val corte = SEPARADOR_PRESENTACION.findAll(s.texto.substring(desde, hasta)).lastOrNull() ?: return listOf(s)
+            cortes += desde + corte.range.first
+        }
+        val limites = listOf(0) + cortes + s.texto.length
+        val partes = limites.zipWithNext { a, b -> s.texto.substring(a, b).replace(INICIO_SEPARADOR, "").trim(' ', ',') }
+        if (partes.any { it.isEmpty() || !tienePrecio(it) }) return listOf(s)
+        return partes.map { s.copy(texto = it) }
+    }
+
+    private fun esPedidoMinimo(texto: String, c: Cantidad): Boolean =
+        PEDIDO_MINIMO_ANTES.containsMatchIn(texto.substring(0, c.tramo.inicio).takeLast(25)) ||
+            PEDIDO_MINIMO_DESPUES.containsMatchIn(texto.substring(c.tramo.fin))
+
+    /** «jabita de 4 muslos», «javas de pollo de 4 muslos»: piezas contadas delante del producto. */
+    private fun piezasDe(texto: String): Cantidad? {
+        val m = PIEZAS_DE.findAll(texto).firstOrNull { m ->
+            val w = m.groupValues[2]
+            w !in Cantidades.UNIDADES && canonizador.lexico.buscarForma(w) != null
+        } ?: return null
+        val n = m.groupValues[1].toDouble()
+        if (n <= 0.0) return null
+        val g = m.groups[1]!!.range
+        return Cantidad(n, UnidadBase.UNIDAD, n, "u", arviko.motor.modelo.Tramo(g.first, g.last + 1))
     }
 
     /**
@@ -264,7 +322,12 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         val producto = segmento.producto
         // «telefono» a secas no distingue un Samsung A15 de un iPhone 13: se añade el modelo si se ve.
         val modelo = if (producto?.base == "telefono" && producto.variante == null) ModelosTelefono.de(texto) else null
-        val nombre = modelo?.let { "telefono $it" } ?: producto?.canonico ?: nombreProvisional(texto)
+        val nombre = modelo?.let { "telefono $it" } ?: producto?.canonico ?: segmento.nombre ?: nombreProvisional(texto)
+        // «arroz guyanes»: lo que dice el anuncio tras el nombre, para el título (no cambia la comparación).
+        val descripcion = if (producto == null || modelo != null || segmento.esCombo) null else
+            canonizador.detectarTodos(texto).firstOrNull { it.base == producto.base }?.let { p ->
+                Descripcion.de(texto, p.indiceToken, p.tokensUsados) { w -> canonizador.lexico.buscarForma(w) != null }
+            }
         if (producto == null) avisos += "producto no reconocido en el léxico"
 
         if (segmento.esCombo) avisos += "un solo precio para varios productos (combo): no se compara por producto"
@@ -274,9 +337,11 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         val cantidades = Cantidades.buscar(texto)
         // Las cantidades de una presentación agotada («vendido el de 5 kg») no son la de la oferta.
         val vigentes = cantidades.filter { c -> propia.tramosParciales.none { Cantidades.solapa(it, c.tramo) } }
+            // «domicilio a partir de 5 lb», «de 3 lb en adelante»: es el pedido mínimo, no lo que se vende (0.20).
+            .filterNot { esPedidoMinimo(texto, it) }
         // «Huevos x 30»: «x N» sin unidad ni moneda, justo tras el nombre, puede ser un número
         // de piezas. Lo es si hay otro precio en el texto o si el producto se vende por piezas.
-        val porPiezas = if (vigentes.isEmpty()) piezasTrasX(texto) ?: piezasTrae(texto) else null
+        val porPiezas = if (vigentes.isEmpty()) piezasTrasX(texto) ?: piezasTrae(texto) ?: piezasDe(texto) else null
         val analisisConPiezas = porPiezas?.let { Precios.analizar(texto, cantidades.map { c -> c.tramo } + it.tramo) }
         val usarPiezas = porPiezas != null && (analisisConPiezas?.precio != null || producto?.contable == true)
         val analisis = if (usarPiezas) analisisConPiezas!! else Precios.analizar(texto, cantidades.map { it.tramo })
@@ -287,6 +352,11 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
             ?: vigentes.firstOrNull() ?: (if (usarPiezas) porPiezas else null)
             ?: trasPrecio
             ?: analisis.precio?.let { porUnidadAntesDelPrecio(texto, it.tramo) }
+            // «Libra de muslos de pollo $1100»: el anuncio empieza por la unidad (0.20).
+            ?: analisis.precio?.let { UNIDAD_AL_INICIO.find(texto) }?.let { m ->
+                val u = m.groupValues[1]
+                Cantidades.UNIDADES[u]?.let { (f, b) -> Cantidad(f, b, 1.0, u, arviko.motor.modelo.Tramo(m.groups[1]!!.range.first, m.groups[1]!!.range.last + 1)) }
+            }
             // «huevo suelto 130»: el precio es de una pieza (no se compara con el cartón de 30).
             ?: SUELTO.find(texto)?.let { m -> Cantidad(1.0, UnidadBase.UNIDAD, 1.0, "u", arviko.motor.modelo.Tramo(m.range.first, m.range.last + 1)) }
         if (cantidad == null) avisos += "sin cantidad declarada"
@@ -318,6 +388,7 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
             textoSegmento = texto,
             productoBase = producto?.base ?: nombre,
             variante = modelo ?: producto?.variante,
+            descripcion = descripcion,
             esCombo = producto?.esCombo == true,
             vigenteHasta = vigencia?.fecha,
             fechaAmbigua = vigencia?.ambigua == true,
@@ -452,6 +523,17 @@ class ExtractorOfertas(private val canonizador: Canonizador = Canonizador()) {
         private val PRECIO_CADA_UNO = Regex("^$MONEDA_OPCIONAL\\s*(?:c/u|cada una?|la unidad|por unidad|xu|x u)(?![\\p{L}])")
         private val ESPECIFICACIONES = setOf("gb", "tb", "mb", "mah", "w", "v", "hp", "mp", "pulgadas", "pulg", "btu",
             "tonelada", "toneladas", "cm", "mm", "mts", "metros", "amp", "amperes", "ram", "ssd").minus(setOf("ram", "ssd"))
+
+        /** Lo que se vende es esto, no el producto que nombra después («base para neveras»). 0.20. */
+        private val ACCESORIOS = setOf("base", "bases", "soporte", "soportes", "funda", "fundas", "forro", "forros", "cover", "covers",
+            "protector", "protectores", "mica", "micas", "estuche", "estuches", "dispensador", "dispensadores", "hervidor", "hervidores",
+            "organizador", "organizadores", "repuesto", "repuestos", "molde", "moldes", "porta")
+        private val SEPARADOR_PRESENTACION = Regex("(?:,|\\s(?:y|o|e)\\s)")
+        private val INICIO_SEPARADOR = Regex("^\\s*(?:,|y\\s|o\\s|e\\s)\\s*")
+        private val PEDIDO_MINIMO_ANTES = Regex("(?:a partir de|desde|minimo(?: de)?|mas de)\\s*$")
+        private val PEDIDO_MINIMO_DESPUES = Regex("^\\s*(?:en adelante|o mas)\\b")
+        private val PIEZAS_DE = Regex("\\bde\\s+(\\d{1,2})\\s+([a-zñ]{4,})")
+        private val UNIDAD_AL_INICIO = Regex("^\\W*(?:una\\s+|la\\s+)?(libra|kilo|lb|kg|litro)\\s+de\\b")
 
         /** Palabras que convierten el producto siguiente en accesorio del anterior. */
         private val ACOMPANANTES = setOf("con", "incluye", "incluido", "mas", "trae")

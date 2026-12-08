@@ -539,7 +539,7 @@ class ServicioImportacion(
         private val analisisDispatcher = Dispatchers.Default.limitedParallelism(HILOS_ANALISIS)
         const val DIAS_MAXIMOS_POR_DEFECTO = 60
         /** Súbelo cuando cambien las reglas del motor: permitirá re-extraer lo guardado. */
-        const val VERSION_EXTRACCION = 12
+        const val VERSION_EXTRACCION = 14
 
         /** SHA-256 de los bytes, igual que la huella que calcula el importador al leer. */
         fun sha256DeFlujo(entrada: java.io.InputStream): String {

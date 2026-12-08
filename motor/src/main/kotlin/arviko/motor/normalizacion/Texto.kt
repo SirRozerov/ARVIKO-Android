@@ -17,6 +17,13 @@ object Texto {
     // Punto o coma que no está entre dígitos: puntuación de frase.
     private val finDeFrase = Regex("[.!?]+(?=\\s|$)")
     private val puntuacionSuelta = Regex("(?<!\\d)[.,:]|[.,:](?!\\d)")
+    /** Enlaces: no nombran productos («https://play.google.com/…» no es un play ni un teléfono). 0.20. */
+    private val ENLACE = Regex("https?\\s*:?\\s*//(?:\\S*\\s+){0,4}?\\S*\\b(?:com|net|org|cu|me|io|app)\\b(?:/\\S*)?|(?:https?\\s*:?\\s*//|www\\.|t\\.me/)\\S*", RegexOption.IGNORE_CASE)
+    /** «pollo10 lb»: palabra pegada a la cantidad. Solo palabras de 4 letras o más (no toca «ps4», «a15»). */
+    private val PALABRA_NUMERO = Regex("(?<![\\p{L}\\d])([a-zñ]{4,})(\\d+(?:[.,]\\d+)?)(?=\\s*(?:lb|lbs|libras?|kg|kgs|kilos?|g|gr|grs|gramos?|ml|l|lt|lts|litros?|u|unidades)(?![\\p{L}\\d]))")
+    /** «2muslos»: número corto pegado a una palabra de 4 letras o más (no toca «128gb», «32plg», «9mil»). */
+    private val NUMERO_PALABRA = Regex("(?<![\\p{L}\\d.,])(\\d{1,2})([a-zñ]{4,})(?![\\p{L}\\d])")
+    private val UNIDADES_PEGADAS = setOf("libra", "libras", "litro", "litros", "kilos", "gramos", "unidades", "pulgadas", "pulg")
 
     fun sinAcentos(texto: String): String {
         // Protegemos la ñ antes de descomponer.
@@ -35,6 +42,7 @@ object Texto {
         // (𝐀𝐫𝐫𝐨𝐳 𝟓, dígitos de ancho completo ５) en caracteres normales.
         val compatible = Normalizer.normalize(texto, Normalizer.Form.NFKC)
         val lineas = sinAcentos(compatible).lowercase()
+            .replace(ENLACE, " ")
             .replace('\r', '\n')
             // «TV 32″»: el símbolo de pulgadas se perdería al limpiar; se escribe «pulg».
             .replace(PULGADAS, "$1 pulg ")
@@ -48,6 +56,8 @@ object Texto {
                 linea.replace(noPermitidos, " ")
                     .replace(puntuacionSuelta, " ")
                     .replace(espacios, " ")
+                    .replace(PALABRA_NUMERO, "$1 $2")
+                    .replace(NUMERO_PALABRA) { m -> if (m.groupValues[2] in UNIDADES_PEGADAS) m.value else "${m.groupValues[1]} ${m.groupValues[2]}" }
                     .trim()
             }
             .filter { it.isNotEmpty() }

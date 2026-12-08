@@ -60,6 +60,7 @@ object Conversiones {
         esMedicamento = o.esMedicamento,
         medicamentoControlado = o.medicamentoControlado,
         tipo = o.tipo.name,
+        descripcion = o.descripcion,
     )
 
     /** Oferta mínima para el deduplicador (que trabaja con el modelo del motor). */

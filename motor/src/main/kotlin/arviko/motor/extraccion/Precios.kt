@@ -33,7 +33,9 @@ object Precios {
     // Tramos que nunca son precio.
     private val patronTelefono = Regex(
         "(?:\\+?53[\\s-]?)?(?<!\\d)(?:5\\d{7}|\\d{4}[\\s-]\\d{4}|\\d{2}[\\s-]\\d{3}[\\s-]\\d{3}|\\d{3}[\\s-]\\d{2}[\\s-]\\d{3})(?!\\d)" +
-            "|(?<!\\d)\\d{8,}(?!\\d)"
+            "|(?<!\\d)\\d{8,}(?!\\d)" +
+            // «54 890616», «5 3890616»: el móvil partido en dos (datos reales, 7 dic 2026).
+            "|(?<![\\d.,])5\\d[\\s-]\\d{6}(?![\\d.,])|(?<![\\d.,])5[\\s-]\\d{7}(?![\\d.,])"
     )
     private val patronFecha = Regex("(?<!\\d)\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?(?!\\d)|(?<!\\d)\\d{4}-\\d{2}-\\d{2}(?!\\d)")
     private val patronHora = Regex("(?<!\\d)\\d{1,2}:\\d{2}(?!\\d)|(?<![\\p{L}\\d.,])\\d{1,2}\\s*(?:am|pm|hrs?|horas?)(?![\\p{L}])")
@@ -49,6 +51,8 @@ object Precios {
     private val patronModelo = Regex("\\b(?:i[3579]|ryzen\\s*\\d)[\\s-]*\\d{3,5}[a-z]{0,2}\\b|\\b(?:iphone|galaxy\\s*[asmz]|redmi(?:\\s*note)?|note|poco\\s*[xfm])\\s*\\d{1,2}\\b|\\b(?:pantalla|display|monitor)\\s*(?:de\\s*)?\\d{1,2}(?:[.,]\\d)?\\b")
     /** «Windows 11», «Android 13», «Bluetooth 5.3», «USB 3.2», «Wi-Fi 6», «HDMI 2.1», «2x USB»: versiones y recuentos de ficha técnica. */
     private val patronVersion = Regex("\\b(?:windows|android|ios|bluetooth|usb|wi-?fi|hdmi|gen|ddr|lte|version|thunderbolt|displayport|rj)\\s*-?\\d+(?:[.,]\\d+)?\\b|(?<![\\p{L}\\d])\\d{1,2}x(?![\\p{L}\\d])")
+    /** «a partir de 5 lb menos x 100 pesos»: un descuento o recargo, no el precio (datos reales, 7 dic 2026). */
+    private val patronMenos = Regex("\\bmenos\\s+(?:de\\s+|x\\s+|por\\s+)?\\$?\\s?\\d[\\d.,]*")
     private val patronDiaDelMes = Regex("\\b(?:hasta el|el dia|dia)\\s+\\d{1,2}(?![\\d.,/])\\s*(?:de\\s+[a-z]+)?")
 
     /** Palabras que anuncian un precio inmediatamente después. */
@@ -66,7 +70,7 @@ object Precios {
         patronMoneda.findAll(texto).map { MONEDAS.getValue(it.groupValues[1]) to Tramo(it.range.first, it.range.last + 1) }.toList()
 
     fun tramosExcluidos(texto: String): List<Tramo> =
-        listOf(patronTelefono, patronFecha, patronHora, patronAnio, patronPorcentaje, patronEspecificacion, patronDiaDelMes, patronRango, patronModelo, patronVersion)
+        listOf(patronTelefono, patronFecha, patronHora, patronAnio, patronPorcentaje, patronEspecificacion, patronDiaDelMes, patronRango, patronModelo, patronVersion, patronMenos)
             .flatMap { p -> p.findAll(texto).map { Tramo(it.range.first, it.range.last + 1) } }
 
     private const val SERVICIO = "(?:domicilios?|envios?|mensajerias?|delivery|entregas?)"
@@ -90,7 +94,10 @@ object Precios {
     private val patronMayor = Regex("\\b(?:por|x|la|el|o|y|en)\\s+(?:caja|cajas|saco|sacos|bulto|bultos|paca|pacas|mayor|mayoreo|cantidad)\\b[^\\n]{0,20}?\\$?\\s?\\d[\\d.,]*(?:\\s*c/u)?" +
         "|\\bmas de (?:\\d+|dos|tres|cuatro|cinco|seis|diez)\\s+[a-z]*\\s*\\$?\\s?\\d[\\d.,]*" +
         // «leche evaporada 950 a partir de 5 a 850»: el 850 es precio por cantidad (datos reales, 5 dic 2026).
-        "|\\ba partir de (?:\\d+|dos|tres|cuatro|cinco|seis|diez)\\s*[a-z]*\\s+(?:a|en)\\s+\\$?\\s?\\d[\\d.,]*")
+        "|\\ba partir de (?:\\d+|dos|tres|cuatro|cinco|seis|diez)\\s*[a-z]*\\s+(?:a|en)\\s+\\$?\\s?\\d[\\d.,]*" +
+        // «450 la libra o 50 usd por sacos o 49500 pesos»: el bulto va DETRÁS del precio (datos reales, 7 dic 2026).
+        "|\\$?\\s?\\d[\\d.,]*\\s*(?:cup|mn|pesos?|usd|dolares?|mlc)?\\s+(?:por|x|el|la)\\s+(?:saco|sacos|caja|cajas|bulto|bultos|paca|pacas|porron|porrones|fardo|fardos)\\b(?!\\s*(?:de\\s+\\d+\\s*[a-z]*\\s*)?\\$?\\s?\\d)" +
+            "(?:\\s+o\\s+\\$?\\s?\\d[\\d.,]*\\s*(?:cup|mn|pesos?|usd|dolares?|mlc)?)?")
 
     fun tramosRecargo(texto: String): List<Tramo> =
         if (!haySERVICIO.containsMatchIn(texto)) emptyList()
@@ -137,7 +144,9 @@ object Precios {
         val distintosConMoneda = candidatos.filter { it.puntuacion >= 4 }.map { it.numero.valor to it.moneda }.distinct()
         if (distintosConMoneda.size > 1) avisos += "varios precios en el mismo segmento: se toma el primero"
 
-        val monedaGlobal = monedas.map { it.first }.distinct()
+        // Las monedas de los precios por bulto no cuentan para el precio suelto elegido.
+        val elegidoEnMayor = mayor.any { Cantidades.solapa(it, elegido.numero.tramo) }
+        val monedaGlobal = monedas.filter { (_, t) -> elegidoEnMayor || mayor.none { Cantidades.solapa(it, t) } }.map { it.first }.distinct()
         val (moneda, confianza) = when {
             elegido.moneda != null -> elegido.moneda to Confianza.ALTA
             elegido.simboloDolar -> {

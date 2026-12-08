@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -97,7 +98,10 @@ private fun Navegacion(app: ArvikoApp, modo: ModoTema, alCambiarTema: (ModoTema)
     Scaffold(containerColor = MaterialTheme.colorScheme.background    ) { relleno ->
         // El contenido deja sitio abajo para la barra flotante.
         val m = Modifier.padding(top = relleno.calculateTopPadding(), bottom = relleno.calculateBottomPadding() + 92.dp)
-        Box(Modifier.fillMaxSize()) {
+        // Cualquier toque despierta a ARVIKO (se mira sin consumir el toque).
+        Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); Actividad.tocar() } }
+        }) {
         AnimatedContent(targetState = comparando to seccion, label = "seccion",
             transitionSpec = { if (Animaciones.reducir) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                 else fadeIn() togetherWith fadeOut() }) { (comp, sec) ->
@@ -222,9 +226,17 @@ private fun AvisoVersionNueva(app: ArvikoApp) {
         } else app.ajustes.versionPendiente = null
     }
     var actualizando by remember { mutableStateOf<arviko.datos.EstadoActualizacion.Nueva?>(null) }
-    fun abrirGithub(enlace: String) =
-        runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(enlace))) }
-    actualizando?.let { a -> ActualizarAhora(a.version, alGithub = { abrirGithub(a.enlace) }) { actualizando = null } }
+    // Al tocar la notificación de versión nueva se abre directo «Descargar» (0.20, decisión de Roz).
+    LaunchedEffect(app.tareas.actualizarPendiente) {
+        app.tareas.actualizarPendiente?.let { v ->
+            app.tareas.actualizarPendiente = null
+            app.ajustes.versionVistaEnApp = v; nueva = null
+            actualizando = arviko.datos.EstadoActualizacion.Nueva(v, arviko.app.Enlaces.WEB)
+        }
+    }
+    fun abrirWeb() =
+        runCatching { contexto.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(arviko.app.Enlaces.WEB))) }
+    actualizando?.let { a -> ActualizarAhora(a.version, alWeb = { abrirWeb() }) { actualizando = null } }
     val n = nueva ?: return
     fun cerrar() { app.ajustes.versionVistaEnApp = n.version; nueva = null }
     androidx.compose.material3.AlertDialog(
@@ -234,8 +246,8 @@ private fun AvisoVersionNueva(app: ArvikoApp) {
         text = {
             // Con letra muy grande el texto se desplaza; los botones siguen visibles.
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-            Text("ARVIKO Shop ${n.version} ya está en GitHub. Trae mejoras y arreglos.\n\n" +
-                "ARVIKO puede descargarla y comprobarla por ti, o puedes ir a GitHub. Nada se instala sin que toques «Instalar».",
+            Text("ARVIKO Shop ${n.version} ya está lista. Trae mejoras y arreglos.\n\n" +
+                "Toca «Descargar» y tu navegador bajará el archivo. Nada se instala sin que toques «Instalar».",
                 style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth())
             }
@@ -245,7 +257,7 @@ private fun AvisoVersionNueva(app: ArvikoApp) {
             Column(Modifier.fillMaxWidth()) {
                 val ancho = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 androidx.compose.material3.Button(onClick = { actualizando = n; cerrar() }, modifier = ancho) { Text("Descargar la versión nueva") }
-                androidx.compose.material3.TextButton(onClick = { abrirGithub(n.enlace); cerrar() }, modifier = ancho) { Text("Ir a GitHub") }
+                androidx.compose.material3.TextButton(onClick = { abrirWeb(); cerrar() }, modifier = ancho) { Text("Ir a la página web") }
                 androidx.compose.material3.TextButton(onClick = ::cerrar, modifier = ancho) { Text("Ahora no") }
             }
         },

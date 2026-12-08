@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  INTERNET solo para «Buscar actualizaciones» (Ajustes): una petición a GitHub cuando el usuario
-  pulsa el botón, sin datos del usuario. La descarga del APK la hace el navegador (sin permiso de instalar apps).
-  Nada más usa la red. Sin tráfico sin cifrar.
+  INTERNET: en la versión con Telegram, para leer los grupos elegidos (TDLib). Además, una petición a
+  GitHub para saber si hay versión nueva (al pulsar «Buscar actualizaciones» y, si está encendido el
+  aviso, cada 6 horas como mucho), sin datos del usuario. La descarga del APK la hace el navegador
+  (sin permiso de instalar apps). Nada más usa la red. Sin tráfico sin cifrar.
   allowBackup=false: los datos de los grupos no viajan a copias de seguridad.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">

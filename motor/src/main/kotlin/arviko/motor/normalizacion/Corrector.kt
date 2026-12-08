@@ -103,6 +103,8 @@ class Corrector(
             "lece" to "leche", "harin" to "harina", "frijoless" to "frijoles",
             "spaguetti" to "espagueti", "espaguetti" to "espagueti",
             "refri" to "refrigerador",
+            // «fondos perdidos» no son «perritos» (salchichas): datos reales, 7 dic 2026.
+            "perdidos" to "perdidos", "perdido" to "perdido", "perdida" to "perdida", "perdidas" to "perdidas",
         )
     }
 }

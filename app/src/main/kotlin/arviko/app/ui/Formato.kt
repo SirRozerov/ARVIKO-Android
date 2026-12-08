@@ -162,7 +162,7 @@ private val CON_TILDE = mapOf("telefono" to "teléfono", "azucar" to "azúcar", 
     "chicharos" to "chícharos", "audifonos" to "audífonos", "jamon" to "jamón", "salmon" to "salmón",
     "limon" to "limón", "melon" to "melón", "algodon" to "algodón", "colchon" to "colchón", "fogon" to "fogón",
     "presion" to "presión", "higado" to "hígado",
-    "movil" to "móvil", "energia" to "energía", "estacion" to "estación", "dolar" to "dólar")
+    "movil" to "móvil", "guyanes" to "guyanés", "aleman" to "alemán", "carbon" to "carbón", "frances" to "francés", "ingles" to "inglés", "japones" to "japonés", "energia" to "energía", "estacion" to "estación", "dolar" to "dólar")
 private val MARCAS = mapOf("iphone" to "iPhone", "samsung" to "Samsung", "galaxy" to "Galaxy", "xiaomi" to "Xiaomi",
     "redmi" to "Redmi", "poco" to "Poco", "moto" to "Moto", "motorola" to "Motorola", "huawei" to "Huawei", "honor" to "Honor",
     "tecno" to "Tecno", "infinix" to "Infinix", "oppo" to "Oppo", "vivo" to "Vivo", "realme" to "Realme", "nokia" to "Nokia",
@@ -192,3 +192,9 @@ fun nombreProducto(p: String): String {
     }
     return salida.joinToString(" ").replaceFirstChar { it.uppercase() }
 }
+
+/**
+ * Título de una oferta: el producto y lo que el anuncio dice tras él («Arroz guyanés», «Queso gouda
+ * alemán vima»). La comparación sigue usando solo el producto (decisión del proyecto, 5 dic 2026).
+ */
+fun tituloOferta(f: FilaOferta): String = nombreProducto(listOfNotNull(f.producto, f.descripcion).joinToString(" "))

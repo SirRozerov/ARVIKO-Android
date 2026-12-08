@@ -117,8 +117,9 @@ de los precios sospechosos.
 
 1. **Descarga** el APK de la última versión en [Releases](../../releases) e instálalo
    (Android te pedirá permitir instalar apps de esta fuente).
-2. **Conecta Telegram** desde la pestaña Importar. ARVIKO usa **tus propias claves** de
-   Telegram: un asistente te lleva a crearlas en my.telegram.org (unos 2 minutos) y las pega por ti.
+2. **Conecta Telegram** desde la pestaña Importar: solo tu número y el código que te llega a Telegram.
+   ARVIKO usa su propia clave de app; si prefieres usar las tuyas, un asistente te guía en
+   my.telegram.org (Ajustes → Telegram → Opciones avanzadas).
 3. **Elige tus grupos** de compraventa y pulsa «Leer». La primera vez lee las últimas 2 semanas (con «Leer más antiguo» puedes ir más atrás);
    después, solo lo nuevo, y se pone al día solo al abrir la app.
 
@@ -130,18 +131,26 @@ de los precios sospechosos.
 - **Solo lectura.** ARVIKO no envía mensajes, no marca nada como leído y no lee chats privados ni canales.
 - **Sin datos de personas.** No guarda quién publica; borra teléfonos, menciones, correos y enlaces.
 - **Sin rastreo.** Sin anuncios, sin analítica, sin inteligencia artificial sobre tus mensajes.
-- **Internet**, solo para Telegram y para GitHub: al pulsar «Buscar actualizaciones» y una consulta diaria de versión nueva (se apaga en Ajustes → Acerca de). Sin datos tuyos.
+- **Internet**, solo para Telegram y para GitHub: al pulsar «Buscar actualizaciones» y una consulta de versión nueva cada 6 horas como mucho (se apaga en Ajustes → Acerca de). Sin datos tuyos.
 
 Detalles en el [aviso de privacidad](docs/AVISO_PRIVACIDAD.md).
+
+**¿El APK es el original?** Todas las versiones de ARVIKO van firmadas con la misma llave. La huella
+SHA-256 del certificado de firma es:
+
+`d9:58:dd:fb:07:c9:67:17:eb:99:77:bd:4c:b7:7f:1b:d8:e4:5a:6d:4f:61:fd:89:7f:93:91:4f:6c:97:0d:38`
+
+Puedes comprobarla con `apksigner verify --print-certs ARVIKO-Shop-beta-X.Y.Z.apk`. Android no deja
+instalar una actualización encima si la firma no coincide.
 
 ## Preguntas frecuentes
 
 <details>
-<summary><b>¿Por qué tengo que crear mis propias claves de Telegram?</b></summary>
+<summary><b>¿Tengo que crear mis propias claves de Telegram?</b></summary>
 
-Para que la app no dependa de las claves de nadie y cada persona tenga el control de su
-conexión. Telegram no permite crearlas desde otra app, por eso el asistente abre su página
-dentro de ARVIKO y luego pega las claves por ti.
+No. ARVIKO trae su propia clave de app y basta con tu número y el código. Si prefieres no depender
+de ella, o si Telegram la deja de aceptar, puedes poner tus propias claves: el asistente abre
+my.telegram.org dentro de ARVIKO, te guía paso a paso y tú pegas las claves.
 </details>
 
 <details>
@@ -173,6 +182,7 @@ La guía para desarrolladores está en [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Novedades del proyecto ARVIKO:
 
+- 🌐 Página web: [arviko-app.github.io](https://arviko-app.github.io/)
 - 📷 Instagram: [@arviko.app](https://www.instagram.com/arviko.app)
 - 💬 Canal de WhatsApp: [ARVIKO](https://whatsapp.com/channel/0029Vb9UwaRF6sn1kFGo6n2e)
 

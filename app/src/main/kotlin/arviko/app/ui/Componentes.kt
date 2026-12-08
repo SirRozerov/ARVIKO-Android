@@ -1,5 +1,9 @@
 package arviko.app.ui
 
+import androidx.compose.foundation.layout.Box
+
+import androidx.compose.ui.graphics.luminance
+
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -132,3 +136,33 @@ fun MantenerPantallaEncendida(activo: Boolean) {
         onDispose { vista.keepScreenOn = false }
     }
 }
+
+/** Icono del tipo de producto sobre un cuadrito de su color (0.20): sin fotos, la app no pesa ni gasta datos. */
+@Composable
+fun IconoCategoria(categoria: String, modifier: Modifier = Modifier, tamano: androidx.compose.ui.unit.Dp = 40.dp) {
+    val (icono, tono) = Iconos.deCategoria(categoria)
+    val oscuro = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val fondo = Color.hsl(tono * 360f, if (oscuro) 0.45f else 0.65f, if (oscuro) 0.22f else 0.92f)
+    val trazo = Color.hsl(tono * 360f, if (oscuro) 0.85f else 0.6f, if (oscuro) 0.75f else 0.32f)
+    Surface(color = fondo, contentColor = trazo, shape = RoundedCornerShape(12.dp), modifier = modifier.size(tamano)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icono, contentDescription = null, modifier = Modifier.size(tamano * 0.55f)) }
+    }
+}
+
+/** Publicada hace menos de 3 horas. */
+fun esNueva(f: arviko.datos.FilaOferta, ahoraSeg: Long = System.currentTimeMillis() / 1000): Boolean =
+    f.fechaHoraUtc?.let { ahoraSeg - it in 0 until 3 * 3600 } == true
+
+/**
+ * Ofertas que bajaron de precio: la más reciente de un mismo producto, en el mismo grupo y comparable
+ * (misma moneda y unidad), cuesta al menos un 3 % menos que una anterior. Solo con lo que hay en los resultados.
+ */
+fun bajaronDePrecio(filas: List<arviko.datos.FilaOferta>): Set<Long> =
+    filas.filter { claveComparable(it) != null && it.tipo != "COMPRA" }
+        .groupBy { Triple(it.grupoId, it.base, claveComparable(it)) }.values
+        .mapNotNull { l ->
+            if (l.size < 2) return@mapNotNull null
+            val porFecha = l.sortedByDescending { it.fechaHoraUtc ?: it.fechaDia?.times(86_400) ?: 0 }
+            val actual = porFecha.first(); val v = valorComparable(actual)!!
+            actual.ofertaId.takeIf { porFecha.drop(1).any { valorComparable(it)!! >= v * 1.03 } }
+        }.toSet()

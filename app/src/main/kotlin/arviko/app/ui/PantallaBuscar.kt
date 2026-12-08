@@ -226,6 +226,9 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
         }
         estabaRefrescando = refrescando
     }
+    // Cada vez que se actualiza, ARVIKO elige otro baile (nunca repite el de la vez anterior).
+    var baile by remember { mutableStateOf(Escena.BAILE) }
+    LaunchedEffect(refrescando) { if (refrescando) baile = Escena.baileAlAzar(baile) }
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refrescando, state = estadoRefresco,
         onRefresh = { arviko.app.telegram.Telegram.refrescar(app); app.tareas.avisarCambios() }, modifier = modifier.fillMaxSize(),
         indicator = {}) {
@@ -242,7 +245,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
     if (apertura > 0.01f) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(altoPanel * apertura)
         .background(colores.surfaceContainerLowest)) {
         NubesPixel(Modifier.matchParentSize())
-        Mascota(when { refrescando -> Escena.BAILE; despedida -> Escena.SALUDO; else -> Escena.CAER }, 88.dp,
+        Mascota(when { refrescando -> baile; despedida -> Escena.SALUDO; else -> Escena.CAER }, 88.dp,
             Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), estirar = tirando.coerceIn(0f, 1f))
     }
     LazyVerticalGrid(columns = GridCells.Adaptive(340.dp),
@@ -294,7 +297,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             TextField(
-                value = estado.texto, onValueChange = { estado.texto = it }, modifier = Modifier.fillMaxWidth(),
+                value = estado.texto, onValueChange = { estado.texto = it; Actividad.tocar() }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("¿Qué buscas? «arroz hasta 3000»") }, singleLine = true,
                 shape = RoundedCornerShape(28.dp),
                 leadingIcon = { Icon(Iconos.Buscar, contentDescription = null, tint = colores.primary) },
@@ -350,7 +353,6 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { TarjetaModoFacil(app) }
-        item(span = { GridItemSpan(maxLineSpan) }) { TarjetaProbarEstilo(app) }
         item(span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -368,6 +370,18 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                     FilterChip(selected = estado.filtros.dias == 1, onClick = {
                         estado.filtros = estado.filtros.copy(dias = if (estado.filtros.dias == 1) 0 else 1); buscar()
                     }, label = { Text("Hoy") }, colors = colorFiltro())
+                }
+                // Filtros rápidos (0.20): un toque, sin entrar al menú.
+                item {
+                    val barato = estado.filtros.orden == arviko.motor.busqueda.Orden.PRECIO_UNITARIO
+                    FilterChip(selected = barato, onClick = {
+                        estado.filtros = estado.filtros.copy(orden = if (barato) arviko.motor.busqueda.Orden.FECHA else arviko.motor.busqueda.Orden.PRECIO_UNITARIO); buscar()
+                    }, label = { Text("Más barato") }, leadingIcon = { Icon(Iconos.Abajo, null, Modifier.size(16.dp)) }, colors = colorFiltro())
+                }
+                item {
+                    FilterChip(selected = estado.filtros.dias == 7, onClick = {
+                        estado.filtros = estado.filtros.copy(dias = if (estado.filtros.dias == 7) 0 else 7); buscar()
+                    }, label = { Text("7 días") }, colors = colorFiltro())
                 }
                 item {
                     FilterChip(selected = estado.filtros.ocultarDudosos, onClick = {
@@ -431,7 +445,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                 }
                 items(listaGuardadas, key = { "g" + it.ofertaId }) { f ->
                     TarjetaOferta(f, veces = 1, alComparar = { alComparar(f.producto) }, alContactar = {
-                        RepositorioOfertas.enlaceTelegram(f)?.let { contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
+                        RepositorioOfertas.enlaceTelegram(f)?.let { abrirEnlace(contexto, it) }
                     }, alAbrir = { estado.abierta = f }, esFavorita = true, alFavorito = { alternarFavorito(f) },
                         alAnadir = { alternarLista(f) }, enLista = estaEnLista(f))
                 }
@@ -443,6 +457,22 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
             }
             r == null -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
+                    // ARVIKO saluda al abrir, descansa y se duerme si nadie toca la pantalla.
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MascotaViva(64.dp)
+                        Column {
+                            Text("¡Hola! ¿Qué buscamos hoy?", style = MaterialTheme.typography.titleMedium)
+                            // Resumen al abrir (0.20): lo nuevo de lo que sigue la persona.
+                            val nuevas = busquedas.sumOf { it.nuevas }
+                            val resumen = listOfNotNull(
+                                when { nuevas == 1 -> "Hay 1 oferta nueva de lo que sigues"; nuevas > 1 -> "Hay $nuevas ofertas nuevas de lo que sigues"; else -> null },
+                                when { bajadas.size == 1 -> "1 guardada bajó de precio"; bajadas.size > 1 -> "${bajadas.size} guardadas bajaron de precio"; else -> null },
+                            ).joinToString(" y ").ifEmpty { if (busquedas.isEmpty()) "Guarda una búsqueda y aquí te cuento lo nuevo." else "Nada nuevo de lo que sigues por ahora." }
+                            Text(resumen, style = MaterialTheme.typography.bodyMedium,
+                                color = if (nuevas > 0 || bajadas.isNotEmpty()) colores.secondary else colores.onSurfaceVariant)
+                        }
+                    }
                     Text("Prueba con", style = MaterialTheme.typography.labelLarge, color = colores.onSurfaceVariant)
                     FlowFilaSugerencias { s -> estado.texto = s; buscar() }
                 }
@@ -464,8 +494,14 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         itemVerticalAlignment = Alignment.CenterVertically) {
-                        Text(if (r.total == 1) "1 oferta" else "${r.total} ofertas", style = MaterialTheme.typography.labelLarge,
-                            color = colores.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Encontró algo: ARVIKO celebra un momento (una vez por búsqueda) y se queda quieto.
+                            if (r.filas.isNotEmpty() && !estado.buscando) androidx.compose.runtime.key(estado.generacion) {
+                                Mascota(Escena.CELEBRAR, 36.dp, Modifier.padding(end = 6.dp))
+                            }
+                            Text(if (r.total == 1) "1 oferta" else "${r.total} ofertas", style = MaterialTheme.typography.labelLarge,
+                                color = colores.onSurfaceVariant)
+                        }
                         val yaGuardada = busquedas.any { it.busqueda.texto.equals(estado.texto.trim(), ignoreCase = true) }
                         if (!yaGuardada && estado.texto.isNotBlank()) TextButton(onClick = {
                             alcance.launch { app.guardados.guardarBusqueda(estado.texto); recargarGuardados() }
@@ -473,15 +509,18 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                     }
                 }
                 if (r.filas.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Vacio("No hay ofertas para «${estado.texto}»", "Prueba con otra palabra, otra ciudad o quita filtros.", Escena.BUSCAR)
+                    Vacio("No hay ofertas para «${estado.texto}»", "Prueba con otra palabra, otra ciudad o quita filtros.", Escena.TRISTE)
                 }
                 val posicion = r.filas.withIndex().associate { (i, f) -> f.ofertaId to i }
+                val bajaron = bajaronDePrecio(r.filas)
+                // La zona (ciudad del grupo) solo si no se está mirando ya una ciudad.
+                val zonaDe = if (app.ciudad != null) emptyMap() else grupos.associate { it.id to it.ciudad }
                 val tarjeta: @Composable (FilaOferta, Modifier) -> Unit = { f, m0 ->
                     val m = m0.then(Modifier.aparecer(posicion[f.ofertaId] ?: 0, estado.generacion, atenuada = estado.buscando))
                     TarjetaOferta(f, veces = r.vecesPublicado[f.ofertaId] ?: 1, alComparar = { alComparar(f.producto) }, alContactar = {
-                        RepositorioOfertas.enlaceTelegram(f)?.let { contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
+                        RepositorioOfertas.enlaceTelegram(f)?.let { abrirEnlace(contexto, it) }
                     }, alAbrir = { estado.abierta = f }, esFavorita = esFavorita(f), alFavorito = { alternarFavorito(f) }, modifier = m,
-                        alAnadir = { alternarLista(f) }, enLista = estaEnLista(f))
+                        alAnadir = { alternarLista(f) }, enLista = estaEnLista(f), zona = zonaDe[f.grupoId], bajo = f.ofertaId in bajaron)
                 }
                 if (Estilo.nuevo && r.consulta.orden != arviko.motor.busqueda.Orden.FECHA) {
                     // Estilo nuevo: arriba la mejor oferta; debajo, filas compactas con barra para comparar.
@@ -495,7 +534,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
                     }
                     items(r.filas.filter { it.ofertaId != mejor?.first?.ofertaId }, key = { it.ofertaId }) { f ->
                         FilaCompacta(f, maximos[claveComparable(f)], esMejor = false, alAbrir = { estado.abierta = f },
-                            alAnadir = { alternarLista(f) }, enLista = estaEnLista(f),
+                            alAnadir = { alternarLista(f) }, enLista = estaEnLista(f), zona = zonaDe[f.grupoId], bajo = f.ofertaId in bajaron,
                             modifier = (if (Animaciones.reducir) Modifier else Modifier.animateItem())
                                 .aparecer(posicion[f.ofertaId] ?: 0, estado.generacion, atenuada = estado.buscando))
                     }
@@ -527,7 +566,7 @@ fun PantallaBuscar(app: ArvikoApp, estado: EstadoBusqueda, alComparar: (String) 
     estado.abierta?.let { f ->
         HojaDetalle(app, f, veces = estado.resultado?.vecesPublicado?.get(f.ofertaId) ?: 1, alCerrar = { estado.abierta = null },
             alComparar = { estado.abierta = null; alComparar(f.producto) },
-            alContactar = { RepositorioOfertas.enlaceTelegram(f)?.let { contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } })
+            alContactar = { RepositorioOfertas.enlaceTelegram(f)?.let { abrirEnlace(contexto, it) } })
     }
 }
 
@@ -573,7 +612,7 @@ fun Vacio(titulo: String, texto: String, escena: Escena = Escena.DORMIR, accion:
 @Composable
 fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar: () -> Unit, alAbrir: () -> Unit = {},
                   esFavorita: Boolean = false, alFavorito: (() -> Unit)? = null, modifier: Modifier = Modifier,
-                  alAnadir: (() -> Unit)? = null, enLista: Boolean = false) {
+                  alAnadir: (() -> Unit)? = null, enLista: Boolean = false, zona: String? = null, bajo: Boolean = false) {
     val colores = MaterialTheme.colorScheme
     val avisos = LocalAvisos.current
     val vibrar = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -589,29 +628,34 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
                 modifier = if (apilar) Modifier.padding(top = 4.dp) else Modifier.widthIn(max = 180.dp)) {
                 val importe = importeTexto(f)
                 if (importe != null) {
-                    Text(importe, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = CIFRAS))
+                    // El precio, grande y claro: es lo primero que se busca con la vista.
+                    Text(importe, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = CIFRAS), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Text(monedaTexto(f), style = MaterialTheme.typography.labelSmall, color = colores.onSurfaceVariant)
                 } else Text(if (f.categoria == "divisas") "Tasa no indicada" else "Sin precio",
                     style = MaterialTheme.typography.bodyMedium, color = colores.onSurfaceVariant)
                 equivalenteCup(f)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colores.onSurfaceVariant) }
             }
         }
-        if (apilar) Column { DatosOferta(f, veces, Modifier); precio() }
+        if (apilar) Column { DatosOferta(f, veces, Modifier, zona); precio() }
         else Row(verticalAlignment = Alignment.Top) {
-            DatosOferta(f, veces, Modifier.weight(1f).padding(end = 12.dp))
+            DatosOferta(f, veces, Modifier.weight(1f).padding(end = 12.dp), zona)
             precio()
         }
 
-        val hayEtiquetas = detalles.isNotEmpty() || f.esMedicamento || f.precioDudoso || (f.tipo == "COMPRA" && f.categoria != "divisas") ||
+        val nueva = esNueva(f)
+        val hayEtiquetas = nueva || bajo || detalles.isNotEmpty() || f.esMedicamento || f.precioDudoso || (f.tipo == "COMPRA" && f.categoria != "divisas") ||
             f.disponibilidad == "NO_DISPONIBLE" || posiblementeVendido(f) || f.esCombo || porCaja(f)
         if (hayEtiquetas) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Etiquetas de color (0.20): verde = buena noticia, ámbar = cuidado, gris = información.
+            if (bajo) Etiqueta("Bajó de precio", Iconos.Abajo, verdeAhorro().copy(alpha = 0.16f), verdeAhorro())
+            if (nueva) Etiqueta("Nuevo", null, colores.secondaryContainer, colores.onSecondaryContainer)
             if (f.medicamentoControlado) Etiqueta("Medicamento controlado", Iconos.Aviso, avisos.medicamentoFondo, avisos.medicamentoTexto)
             else if (f.esMedicamento) Etiqueta("Medicamento", Iconos.Aviso, avisos.medicamentoFondo, avisos.medicamentoTexto)
             if (f.precioDudoso) Etiqueta("Precio dudoso", Iconos.Aviso, avisos.dudosoFondo, avisos.dudosoTexto)
             if (f.tipo == "COMPRA" && f.categoria != "divisas") Etiqueta("Busca comprar", Iconos.Compra, colores.primaryContainer, colores.onPrimaryContainer)
             if (f.disponibilidad == "NO_DISPONIBLE") Etiqueta("Agotado", null, avisos.neutroFondo, avisos.neutroTexto)
-            else if (posiblementeVendido(f)) Etiqueta("Posiblemente vendido", null, avisos.neutroFondo, avisos.neutroTexto)
+            else if (posiblementeVendido(f)) Etiqueta("Posiblemente vendido", Iconos.Aviso, avisos.dudosoFondo, avisos.dudosoTexto)
             if (f.esCombo) Etiqueta("Combo: un precio para todo", null, avisos.neutroFondo, avisos.neutroTexto)
             if (porCaja(f)) Etiqueta("Precio por caja", null, avisos.neutroFondo, avisos.neutroTexto)
             detalles.forEach { EtiquetaDetalle(it) }
@@ -653,10 +697,12 @@ fun TarjetaOferta(f: FilaOferta, veces: Int, alComparar: () -> Unit, alContactar
 /** Lo descriptivo de una oferta: producto, precio por unidad, cantidad, grupo y fecha. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DatosOferta(f: FilaOferta, veces: Int, modifier: Modifier) {
+private fun DatosOferta(f: FilaOferta, veces: Int, modifier: Modifier, zona: String? = null) {
     val colores = MaterialTheme.colorScheme
-    Column(modifier) {
-        Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleMedium, maxLines = 2,
+    Row(modifier, verticalAlignment = Alignment.Top) {
+    IconoCategoria(f.categoria, Modifier.padding(end = 10.dp, top = 2.dp))
+    Column(Modifier.weight(1f)) {
+        Text(tituloOferta(f), style = MaterialTheme.typography.titleMedium, maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         RepositorioOfertas.accionDivisa(f)?.let { accion ->
             Text(accion, style = MaterialTheme.typography.labelMedium,
@@ -669,9 +715,10 @@ private fun DatosOferta(f: FilaOferta, veces: Int, modifier: Modifier) {
                 color = colores.secondary)
             if (cantidad != null) Text(cantidad, style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant)
         }
-        Text(grupoCorto(f.grupo) + " · " + fechaRelativa(f) + if (veces > 1) " · ×$veces" else "",
+        Text(listOfNotNull(grupoCorto(f.grupo), zona, fechaRelativa(f), if (veces > 1) "×$veces" else null).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = colores.onSurfaceVariant, maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+    }
     }
 }
 
@@ -696,12 +743,14 @@ fun DibujoVacio(modifier: Modifier = Modifier) {
     }
 }
 
-/** ARVIKO con la lupa mientras busca. */
+/** ARVIKO piensa un momento y luego busca con la lupa. */
 @Composable
 private fun BuscandoConArviko() {
+    var conLupa by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); conLupa = true }
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Mascota(Escena.BUSCAR, tamano = 44.dp)
+        Mascota(if (conLupa) Escena.BUSCAR else Escena.PENSAR, tamano = 44.dp)
         Text("Buscando…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -840,4 +889,10 @@ private fun TarjetaModoFacil(app: ArvikoApp) {
                 color = c.onSecondaryContainer.copy(alpha = 0.85f), modifier = Modifier.padding(top = 4.dp))
         }
     }
+}
+
+/** Abre un enlace sin cerrar la app si el teléfono no tiene nada que lo abra (auditoría de seguridad, U-1). */
+private fun abrirEnlace(c: android.content.Context, url: String) {
+    val ok = runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isSuccess
+    if (!ok) android.widget.Toast.makeText(c, "No hay ninguna app para abrir Telegram en este teléfono.", android.widget.Toast.LENGTH_LONG).show()
 }

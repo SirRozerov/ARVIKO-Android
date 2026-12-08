@@ -20,7 +20,7 @@ import arviko.datos.entidades.ProductoEntidad
         ProductoEntidad::class, OfertaEntidad::class, PosibleDuplicadoEntidad::class, FavoritoEntidad::class,
         BusquedaGuardadaEntidad::class, ElementoListaEntidad::class, AlertaEntidad::class, OfertaOcultaEntidad::class,
         arviko.datos.entidades.AparicionEntidad::class],
-    version = 8,
+    version = 9,
     exportSchema = true,
     // 2 (0.5): columna mensaje.detalles. Se rellena al importar o con «Recalcular».
     // 3 (0.6): columna grupo.ciudad.
@@ -29,7 +29,8 @@ import arviko.datos.entidades.ProductoEntidad
         androidx.room.AutoMigration(from = 3, to = 4), androidx.room.AutoMigration(from = 4, to = 5),
         androidx.room.AutoMigration(from = 5, to = 6),
         androidx.room.AutoMigration(from = 6, to = 7),
-        androidx.room.AutoMigration(from = 7, to = 8)],
+        androidx.room.AutoMigration(from = 7, to = 8),
+        androidx.room.AutoMigration(from = 8, to = 9)],
     // 5 (0.10): lista de la compra, alertas de precio y ofertas ocultas.
 )
 abstract class ArvikoDatabase : RoomDatabase() {

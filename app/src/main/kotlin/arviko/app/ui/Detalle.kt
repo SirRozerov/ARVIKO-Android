@@ -146,7 +146,7 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
                     if (masBarata) Text("¡La más barata!", style = MaterialTheme.typography.labelSmall, color = c.secondary)
                 }
             }
-            Text(nombreProducto(f.producto), style = MaterialTheme.typography.titleLarge)
+            Text(tituloOferta(f), style = MaterialTheme.typography.titleLarge)
             RepositorioOfertas.accionDivisa(f)?.let {
                 Etiqueta(it, if (f.tipo == "COMPRA") Iconos.Compra else Iconos.Pago, c.secondaryContainer, c.onSecondaryContainer)
             }
@@ -217,7 +217,7 @@ fun HojaDetalle(app: ArvikoApp, f: FilaOferta, veces: Int, alCerrar: () -> Unit,
                     Icon(Iconos.Mas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir a la lista")
                 }
                 TextButton(onClick = {
-                    val texto = "${nombreProducto(f.producto)}: " + (importeTexto(f)?.let { "$it ${monedaTexto(f)}" } ?: "sin precio") +
+                    val texto = "${tituloOferta(f)}: " + (importeTexto(f)?.let { "$it ${monedaTexto(f)}" } ?: "sin precio") +
                         (cantidadTexto(f)?.let { " · $it" } ?: "") + (unitarioCorto(f)?.let { " ($it)" } ?: "") +
                         "\n${grupoCorto(f.grupo)} · ${fechaTexto(f)}" +
                         // Enlace al mensaje original (se abre a quien esté en el grupo). Sin teléfonos ni nombres.

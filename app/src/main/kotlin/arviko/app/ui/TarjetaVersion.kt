@@ -1,5 +1,9 @@
 package arviko.app.ui
 
+import androidx.compose.animation.core.animateFloat
+
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.background
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,7 +44,7 @@ import kotlinx.coroutines.launch
  * botón suelto de antes, que se veía tosco (prueba real de la 0.18, 5 dic 2026).
  */
 @Composable
-fun TarjetaVersion(version: String) {
+fun TarjetaVersion(version: String, modifier: Modifier = Modifier) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
     val c = MaterialTheme.colorScheme
@@ -52,23 +56,56 @@ fun TarjetaVersion(version: String) {
     }
     val ancho = Modifier.fillMaxWidth().heightIn(min = 48.dp)
 
-    Surface(color = c.surfaceContainerHigh, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Tarjeta destacada con un degradado suave de los colores del logo y ARVIKO grande al lado.
+    val degradado = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Marca.Azul.copy(alpha = 0.28f), Marca.Cian.copy(alpha = 0.14f)))
+    // Estrellitas del logo que brillan despacio y el botón que «respira»; quietos si se reducen las animaciones.
+    val quieta = sinAnimaciones()
+    val brillo = if (quieta) 0.6f else androidx.compose.animation.core.rememberInfiniteTransition(label = "brillo").animateFloat(0.25f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400), androidx.compose.animation.core.RepeatMode.Reverse), label = "estrellas").value
+    val respira = if (quieta || comprobando) 1f else androidx.compose.animation.core.rememberInfiniteTransition(label = "respira").animateFloat(1f, 1.03f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100), androidx.compose.animation.core.RepeatMode.Reverse), label = "boton").value
+    Surface(color = c.surfaceContainerHigh, shape = RoundedCornerShape(24.dp), modifier = modifier.fillMaxWidth()) {
+        androidx.compose.foundation.layout.Box {
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val p = 3.dp.toPx()
+            for ((i, xy) in listOf(0.88f to 0.12f, 0.72f to 0.28f, 0.94f to 0.42f).withIndex()) {
+                val a = if (i % 2 == 0) brillo else 1.25f - brillo
+                val col = Marca.Cian.copy(alpha = (a * 0.8f).coerceIn(0f, 1f))
+                val x = size.width * xy.first; val y = size.height * xy.second
+                for ((dx, dy) in listOf(0 to 0, 0 to -1, 0 to 1, -1 to 0, 1 to 0))
+                    drawRect(col, androidx.compose.ui.geometry.Offset(x + dx * p, y + dy * p), androidx.compose.ui.geometry.Size(p, p))
+            }
+        }
+        Column(Modifier.background(degradado).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Mascota(if (comprobando) Escena.BUSCAR else Escena.REPOSO, 56.dp)
+                Mascota(when {
+                    comprobando -> Escena.BUSCAR
+                    estado is EstadoActualizacion.Nueva -> Escena.ANUNCIO
+                    estado == EstadoActualizacion.AlDia -> Escena.CELEBRAR
+                    estado is EstadoActualizacion.NoSePudo -> Escena.TRISTE
+                    else -> Escena.SALUDO
+                }, 76.dp)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text("ARVIKO Shop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Versión ${version.removeSuffix("-prueba")}" + if (version.endsWith("-prueba")) " · beta" else "",
                         style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                    Text(when {
+                        comprobando -> "Estoy mirando si hay algo nuevo…"
+                        estado is EstadoActualizacion.Nueva -> "¡Tengo novedades para ti!"
+                        estado == EstadoActualizacion.AlDia -> "¡Estás al día!"
+                        estado is EstadoActualizacion.NoSePudo -> "Hoy no pude mirar. Prueba otra vez."
+                        else -> "¿Quieres ver si hay una versión nueva? Tus datos siempre se quedan."
+                    }, style = MaterialTheme.typography.bodySmall, color = c.secondary, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            FilledTonalButton(onClick = {
+            Button(onClick = {
                 comprobando = true
                 alcance.launch {
                     estado = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { arviko.app.comprobarActualizacion(version) }
                     comprobando = false
                 }
-            }, enabled = !comprobando, modifier = ancho) {
+            }, enabled = !comprobando, shape = RoundedCornerShape(16.dp),
+                modifier = ancho.heightIn(min = 52.dp).graphicsLayer { scaleX = respira; scaleY = respira }) {
                 if (comprobando) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 else Icon(Iconos.Importar, null, Modifier.size(20.dp))
                 Text(if (comprobando) "  Comprobando…" else "  Buscar actualizaciones")
@@ -87,10 +124,10 @@ fun TarjetaVersion(version: String) {
                                 }
                             }
                             Button(onClick = { actualizar = true }, modifier = ancho) { Text("Descargar la versión nueva") }
-                            OutlinedButton(onClick = { abrir(e.enlace) }, modifier = ancho) {
-                                Icon(Iconos.Github, null, Modifier.size(18.dp)); Text("  Ver en GitHub")
+                            OutlinedButton(onClick = { abrir(arviko.app.Enlaces.WEB) }, modifier = ancho) {
+                                Icon(Iconos.Web, null, Modifier.size(18.dp)); Text("  Ver en la página web")
                             }
-                            if (actualizar) ActualizarAhora(e.version, alGithub = { abrir(e.enlace) }) { actualizar = false }
+                            if (actualizar) ActualizarAhora(e.version, alWeb = { abrir(arviko.app.Enlaces.WEB) }) { actualizar = false }
                         }
                         EstadoActualizacion.AlDia -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Iconos.Hecho, null, tint = verdeAhorro(), modifier = Modifier.size(20.dp))
@@ -104,6 +141,7 @@ fun TarjetaVersion(version: String) {
                     }
                 }
             }
+        }
         }
     }
 }

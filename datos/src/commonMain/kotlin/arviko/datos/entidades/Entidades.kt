@@ -164,6 +164,8 @@ data class OfertaEntidad(
      * No se borra ni se oculta: se muestra con un aviso. Se recalcula en cada importación.
      */
     @ColumnInfo(name = "precio_dudoso") val precioDudoso: Boolean = false,
+    /** Tipo, marca u origen tras el nombre («guyanes» en «arroz guyanes»), solo para el título (esquema 9, 0.20). */
+    @ColumnInfo(defaultValue = "NULL") val descripcion: String? = null,
     @ColumnInfo(name = "cluster_id") val clusterId: Long? = null,
     /** Detalles de ESTA oferta: los de su línea y, si no dice nada de un tipo, los generales del anuncio. Esquema 4. */
     @ColumnInfo(name = "detalles", defaultValue = "") val detalles: String = "",

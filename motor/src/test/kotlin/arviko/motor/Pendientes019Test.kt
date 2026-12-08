@@ -74,4 +74,27 @@ class Pendientes019Test {
         assertEquals("crema de piel", ofertas("Crema d piel de leche -- 2500").single().productoBase)
         assertTrue(ofertas("Gorra champ 2022 gris 2000").none { it.productoBase == "champu" })
     }
+
+    @Test fun `la oferta guarda el tipo o la marca que dice el anuncio`() {
+        val o = ofertas("""
+            arros guyanes 480 la lb domicilio a partir de 5lb
+            queso gouda aleman vima 27500
+            detergente mina 500g a 1300
+            jabon de carbon 100g a 800
+            salchicha 10 unidades a 1200
+            azucar blanca 570 la lb
+            pollo de 10 lb a 9400
+            leche en polvo de la amarillita 3000
+        """.trimIndent())
+        fun d(base: String) = o.first { it.productoBase == base }.descripcion
+        assertEquals("guyanes", d("arroz"))
+        assertEquals("arroz", o.first { it.productoBase == "arroz" }.producto)
+        assertEquals("gouda aleman vima", d("queso"))
+        assertEquals("mina", d("detergente"))
+        assertEquals("de carbon", d("jabon"))
+        assertNull(d("salchichas"))
+        assertNull(d("azucar"))
+        assertNull(d("pollo"))
+        assertNull(d("leche en polvo"))
+    }
 }
