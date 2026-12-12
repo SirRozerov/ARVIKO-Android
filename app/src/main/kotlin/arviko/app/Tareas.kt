@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import arviko.datos.OpcionesImportacion
 import arviko.motor.importacion.ErrorImportacion
 import arviko.motor.importacion.MotivoIgnorado
+import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.CoroutineScope
@@ -128,17 +129,30 @@ class Tareas(private val app: ArvikoApp) {
     /**
      * Copia de seguridad cifrada (0.14): la base, que ya va cifrada, más su clave protegida con la
      * contraseña que elige la persona. Sin la contraseña la copia no sirve para nada.
+     * No se hace mientras se leen grupos de Telegram (auditoría 9 dic 2026, A-2), y se copia con la
+     * escritura de la base bloqueada para que nada cambie el archivo a mitad de la copia.
      */
     fun guardarCopia(contexto: Context, destino: Uri, contrasena: CharArray) {
-        if (trabajando) return
+        if (trabajando) { contrasena.fill(' '); return }
+        if (arviko.app.telegram.Telegram.ocupado) { mensaje = ESPERA_TELEGRAM; contrasena.fill(' '); return }
         trabajando = true; mensaje = null; progreso = null; etapa = "Guardando la copia de seguridad cifrada…"
         alcance.launch {
             mensaje = try {
-                // Vuelca el diario WAL al archivo principal para que la copia esté completa.
-                app.db.useWriterConnection { c -> c.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { it.step() } }
                 val origen = contexto.getDatabasePath("arviko.db")
-                contexto.contentResolver.openOutputStream(destino, "wt")?.use { out -> BaseCifrada.escribirCopia(app, origen, contrasena, out) }
-                    ?: throw IllegalStateException("No se pudo escribir el archivo.")
+                contexto.contentResolver.openOutputStream(destino, "wt")?.use { out ->
+                    app.db.useWriterConnection { c ->
+                        // Vuelca el diario WAL al archivo principal para que la copia esté completa. Si
+                        // alguna consulta lo impide un momento, se reintenta.
+                        var volcado = false
+                        for (intento in 1..20) {
+                            volcado = c.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { it.step(); it.getLong(0) == 0L }
+                            if (volcado) break
+                            kotlinx.coroutines.delay(250)
+                        }
+                        if (!volcado) throw IllegalStateException("la app está ocupada; vuelve a intentarlo en unos segundos.")
+                        BaseCifrada.escribirCopia(app, origen, contrasena, out)
+                    }
+                } ?: throw IllegalStateException("No se pudo escribir el archivo.")
                 "Copia cifrada guardada (${origen.length() / 1_048_576} MB). Para abrirla hará falta tu contraseña: si la olvidas, no se puede recuperar."
             } catch (e: Exception) {
                 "No se pudo guardar la copia: ${e.message ?: e.javaClass.simpleName}"
@@ -152,40 +166,50 @@ class Tareas(private val app: ArvikoApp) {
             ?.let { BaseCifrada.tipoDeCopia(it) } ?: BaseCifrada.Copia.Desconocida
 
     /**
-     * Restaura una copia: cierra la base actual, la sustituye y reinicia la app. Lo actual se pierde
-     * (se pide confirmación antes). Las copias antiguas (en claro) se cifran al volver a abrir.
+     * Restaura una copia (auditoría 9 dic 2026, A-1): primero la lee y la comprueba aparte (contraseña,
+     * que esté completa y que no sea de una versión más nueva); si algo falla, no se toca nada. Solo
+     * entonces cierra la base, aparta la actual como arviko-antes-de-restaurar.db y reinicia la app.
+     * Las copias antiguas (en claro) se cifran al volver a abrir. No se hace mientras se lee Telegram.
      */
     fun restaurarCopia(contexto: Context, origen: Uri, contrasena: CharArray?, alTerminar: () -> Unit) {
-        if (trabajando) return
-        trabajando = true; mensaje = null; progreso = null; etapa = "Restaurando la copia…"
+        if (trabajando) { contrasena?.fill(' '); return }
+        if (arviko.app.telegram.Telegram.ocupado) { mensaje = ESPERA_TELEGRAM; contrasena?.fill(' '); return }
+        trabajando = true; mensaje = null; progreso = null; etapa = "Comprobando la copia…"
         alcance.launch {
+            val tmp = BaseCifrada.archivoTemporalDeCopia(contexto)
+            var cerrada = false
             try {
-                val destino = contexto.getDatabasePath("arviko.db")
-                when (tipoDeCopia(contexto, origen)) {
-                    BaseCifrada.Copia.Cifrada -> {
-                        app.db.close()
-                        val ok = contexto.contentResolver.openInputStream(origen)?.use { BaseCifrada.leerCopia(app, it, contrasena ?: CharArray(0), destino) }
-                            ?: throw IllegalStateException("No se pudo leer el archivo.")
-                        if (!ok) throw IllegalStateException("La contraseña no es correcta. La app se reiniciará sin cambios.")
-                    }
+                tmp.delete()
+                val versionActual = app.db.useReaderConnection { c -> c.usePrepared("PRAGMA user_version") { it.step(); it.getLong(0) } }
+                val nuevaClave: ByteArray? = when (tipoDeCopia(contexto, origen)) {
+                    BaseCifrada.Copia.Cifrada ->
+                        (contexto.contentResolver.openInputStream(origen)?.use { BaseCifrada.leerCopia(it, contrasena ?: CharArray(0), tmp) }
+                            ?: throw IllegalStateException("La contraseña no es correcta. No se cambió nada."))
                     BaseCifrada.Copia.EnClaro -> {
-                        val tmp = java.io.File(contexto.cacheDir, "restaurar.db")
                         contexto.contentResolver.openInputStream(origen)?.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
                             ?: throw IllegalStateException("No se pudo leer el archivo.")
-                        app.db.close()
-                        listOf("-wal", "-shm").forEach { java.io.File(destino.path + it).delete() }
-                        tmp.copyTo(destino, overwrite = true); tmp.delete()
+                        null
                     }
                     BaseCifrada.Copia.Desconocida -> throw IllegalStateException("Ese archivo no es una copia de ARVIKO.")
                 }
+                BaseCifrada.validarCopia(tmp, nuevaClave ?: ByteArray(0), versionActual)
+                etapa = "Restaurando la copia…"
+                app.db.close(); cerrada = true
+                BaseCifrada.instalarCopia(app, tmp, nuevaClave)
                 alTerminar()
             } catch (e: Exception) {
                 mensaje = "No se pudo restaurar: ${e.message ?: e.javaClass.simpleName}"
-                // Si la base ya se cerró, hay que reiniciar para volver a abrirla.
-                if (e.message?.contains("contraseña") == true) alTerminar() else terminar()
+                if (cerrada) {
+                    // Vuelve a poner la base de antes (o termina si la copia ya quedó en su sitio) y,
+                    // como la base está cerrada, reinicia la app para volver a abrirla.
+                    runCatching { BaseCifrada.completarRestauracionPendiente(app) }
+                    alTerminar()
+                } else { tmp.delete(); terminar() }
             } finally { contrasena?.fill(' ') }
         }
     }
+
+    private val ESPERA_TELEGRAM = "Ahora se están leyendo tus grupos de Telegram. Espera a que termine y vuelve a intentarlo."
 
     /** Espacio que ocupa ARVIKO en el teléfono, en MB: (base de ofertas, sesión de Telegram). */
     fun espacio(contexto: Context): Pair<Long, Long> {

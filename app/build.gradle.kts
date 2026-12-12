@@ -17,8 +17,8 @@ android {
         applicationId = "arviko.app.prueba"
         minSdk = 24
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.21.0"
+        versionCode = 40
+        versionName = "0.22.0"
     }
 
     buildFeatures { compose = true; buildConfig = true }
@@ -35,8 +35,9 @@ android {
             dimension = "canal"
             // Misma app que la normal (mismo applicationId y firma): se instala encima. Es la versión
             // con Telegram (TDLib); el APK que se publica es este, compilado sin claves.
-            // TDLib solo está compilada para arm64 (la mayoría de teléfonos actuales).
-            ndk { abiFilters += "arm64-v8a" }
+            // TDLib compilada para 64 bits (arm64-v8a, la mayoría) y 32 bits (armeabi-v7a, teléfonos
+            // baratos como el Galaxy A04, desde la 0.22).
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             // Las claves de local.properties solo entran con -Parviko.clavesLocales=true (APK personal de
             // pruebas, nunca se publica). Sin esa opción el APK no lleva claves: cada persona pone las suyas.
             val locales = Properties().apply {

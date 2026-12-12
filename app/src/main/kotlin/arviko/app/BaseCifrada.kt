@@ -86,6 +86,7 @@ object BaseCifrada {
      */
     @Synchronized fun prepararSiHaceFalta(c: Context) {
         cargarLibreria()
+        completarRestauracionPendiente(c)
         val f = c.getDatabasePath("arviko.db")
         if (!esSqliteEnClaro(f)) return
         val tmp = File(f.parentFile, "arviko-cifrada.tmp")
@@ -133,10 +134,10 @@ object BaseCifrada {
     }
 
     /**
-     * Lee una copia cifrada: comprueba la contraseña, deja la base en [destino] y adopta su clave.
-     * @return false si la contraseña no es correcta (no se toca nada).
+     * Lee una copia cifrada: comprueba la contraseña y deja la base de la copia en [tmp], sin tocar
+     * la base actual. Devuelve la clave de la copia, o null si la contraseña no es correcta.
      */
-    fun leerCopia(c: Context, entrada: InputStream, contrasena: CharArray, destino: File): Boolean {
+    fun leerCopia(entrada: InputStream, contrasena: CharArray, tmp: File): ByteArray? {
         val d = DataInputStream(entrada)
         val magico = ByteArray(8).also { d.readFully(it) }
         require(magico.contentEquals(MAGICO)) { "Ese archivo no es una copia de ARVIKO." }
@@ -146,13 +147,87 @@ object BaseCifrada {
         val hex = runCatching {
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, desdeContrasena(contrasena, sal), GCMParameterSpec(128, iv)) }
                 .doFinal(envuelta)
-        }.getOrNull() ?: return false
-        val tmp = File(destino.parentFile, "restaurar.tmp")
+        }.getOrNull() ?: return null
         tmp.outputStream().use { d.copyTo(it) }
-        listOf("-wal", "-shm", "-journal").forEach { File(destino.path + it).delete() }
-        if (!tmp.renameTo(destino)) { tmp.copyTo(destino, overwrite = true); tmp.delete() }
-        guardarFrase(c, hex)
-        return true
+        return hex
+    }
+
+    /**
+     * Comprueba la base de una copia antes de usarla (auditoría 9 dic 2026, A-1): que se abra con su
+     * clave, que esté completa (integrity_check) y que no sea de una versión más nueva de la app.
+     * Lanza una excepción con un mensaje para la persona si algo falla. No toca la base actual.
+     */
+    fun validarCopia(tmp: File, clave: ByteArray, versionActual: Long) {
+        cargarLibreria()
+        val db = runCatching {
+            net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(tmp.path, clave, null,
+                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY, null, null)
+        }.getOrElse { throw IllegalStateException("La copia está dañada o incompleta. No se cambió nada.") }
+        try {
+            val integra = runCatching { db.rawQuery("PRAGMA integrity_check", null).use { it.moveToFirst() && it.getString(0) == "ok" } }.getOrDefault(false)
+            if (!integra) throw IllegalStateException("La copia está dañada o incompleta. No se cambió nada.")
+            val version = db.version.toLong()
+            if (version < 1) throw IllegalStateException("Ese archivo no es una copia de ARVIKO. No se cambió nada.")
+            if (version > versionActual) throw IllegalStateException(
+                "La copia es de una versión más nueva de ARVIKO. Actualiza la app y vuelve a intentarlo. No se cambió nada.")
+        } finally { db.close() }
+    }
+
+    private val SUFIJOS = listOf("", "-wal", "-shm", "-journal")
+    private const val RESTAURANDO = "restaurando"
+    private const val PREF_NUEVA = "clave_base_nueva"
+    /** Clave de la base apartada al restaurar (arviko-antes-de-restaurar.db), por si hay que volver a ella. */
+    private const val PREF_ANTES = "clave_base_antes"
+
+    fun archivoTemporalDeCopia(c: Context) = File(c.getDatabasePath("arviko.db").parentFile, "restaurar.tmp")
+
+    /**
+     * Pone la copia ya validada en lugar de la base actual, que NO se borra: se aparta como
+     * arviko-antes-de-restaurar.db (con su clave guardada). Hay que cerrar la base antes. Si el
+     * teléfono se apaga a mitad, [completarRestauracionPendiente] lo termina o lo deshace al abrir.
+     * @param nuevaClave la clave de la copia, o null si se mantiene la actual (copias antiguas en claro).
+     */
+    @Synchronized fun instalarCopia(c: Context, tmp: File, nuevaClave: ByteArray?) {
+        val f = c.getDatabasePath("arviko.db")
+        val antes = File(f.parentFile, "arviko-antes-de-restaurar.db")
+        // La copia apartada de una restauración anterior se sustituye por la de ahora.
+        SUFIJOS.forEach { File(antes.path + it).delete() }
+        val p = prefs(c)
+        p.edit().putBoolean(RESTAURANDO, true).putString(PREF_ANTES, p.getString(PREF, null))
+            .apply { if (nuevaClave != null) putString(PREF_NUEVA, cifrar(nuevaClave)) else remove(PREF_NUEVA) }.commit()
+        SUFIJOS.forEach { suf ->
+            val a = File(f.path + suf)
+            if (a.exists() && !a.renameTo(File(antes.path + suf))) throw java.io.IOException("No se pudo apartar la base actual.")
+        }
+        if (!tmp.renameTo(f)) throw java.io.IOException("No se pudo colocar la copia.")
+        terminarRestauracion(c)
+    }
+
+    /**
+     * Si una restauración quedó a medias (la app se cerró o falló), la termina si la copia ya está
+     * en su sitio o, si no, vuelve a poner la base anterior. Se llama antes de abrir la base.
+     */
+    @Synchronized fun completarRestauracionPendiente(c: Context) {
+        val p = prefs(c)
+        if (!p.getBoolean(RESTAURANDO, false)) return
+        val f = c.getDatabasePath("arviko.db")
+        val antes = File(f.parentFile, "arviko-antes-de-restaurar.db")
+        val tmp = archivoTemporalDeCopia(c)
+        if (tmp.exists()) {
+            // La copia no llegó a ponerse: vuelve la base de antes, con su clave de siempre.
+            SUFIJOS.forEach { suf ->
+                val a = File(antes.path + suf); val destino = File(f.path + suf)
+                if (a.exists() && !destino.exists()) a.renameTo(destino)
+            }
+            tmp.delete()
+            p.edit().remove(RESTAURANDO).remove(PREF_NUEVA).commit()
+        } else terminarRestauracion(c)
+    }
+
+    private fun terminarRestauracion(c: Context) {
+        val p = prefs(c)
+        val nueva = p.getString(PREF_NUEVA, null)
+        p.edit().apply { if (nueva != null) putString(PREF, nueva) }.remove(PREF_NUEVA).remove(RESTAURANDO).commit()
     }
 
     private fun desdeContrasena(p: CharArray, sal: ByteArray): SecretKey =

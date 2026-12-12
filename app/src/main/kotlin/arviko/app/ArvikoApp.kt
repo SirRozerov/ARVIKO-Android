@@ -38,7 +38,7 @@ class ArvikoApp : Application() {
     var ciudad by androidx.compose.runtime.mutableStateOf<String?>(null)
         private set
     fun elegirCiudad(c: String?) { ciudad = c; ajustes.ciudad = c }
-    override fun onCreate() { super.onCreate(); ciudad = ajustes.ciudad; arviko.app.ui.Peso.modo = ajustes.modoPeso
+    override fun onCreate() { super.onCreate(); Gama.detectar(this); ciudad = ajustes.ciudad; arviko.app.ui.Peso.modo = ajustes.modoPeso
         arviko.app.ui.Conversion.modo = ajustes.modoConversion; arviko.app.ui.Conversion.tasaMia = ajustes.tasaMia
         arviko.app.ui.ModoFacil.activo = ajustes.modoFacil
         // 0.20: un solo estilo para todos (decisión de Roz, 7 dic 2026). El clásico ya no se ofrece.
@@ -138,7 +138,8 @@ class Ajustes(private val prefs: android.content.SharedPreferences) {
         set(v) { prefs.edit().putBoolean("negro_puro", v).apply() }
     /** Reducir animaciones: apagada de fábrica, solo la cambia el usuario. */
     var reducirAnimaciones: Boolean
-        get() = prefs.getBoolean("reducir_animaciones", false)
+        // Sin elección propia, reducidas en teléfonos modestos (0.22).
+        get() = prefs.getBoolean("reducir_animaciones", Gama.modesta)
         set(v) { prefs.edit().putBoolean("reducir_animaciones", v).apply() }
     var tamanoLetra: Float
         get() = prefs.getFloat("tamano_letra", 1f)

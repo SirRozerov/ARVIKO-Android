@@ -136,6 +136,8 @@ object Telegram {
         if (!pendiente && Instant.now().epochSecond - prefs.getLong("ultima", 0L) < 15 * 60) return
         // Crear el cliente carga TDLib (una librería grande): fuera del hilo de la pantalla, para no frenar el arranque.
         alcanceApp.launch {
+            // En teléfonos modestos, primero se deja que la pantalla aparezca y luego se carga Telegram.
+            if (arviko.app.Gama.modesta) kotlinx.coroutines.delay(4_000)
             val tg = cliente(app)
             val listo = kotlinx.coroutines.withTimeoutOrNull(20_000) {
                 tg.estado.first { it is TdApi.AuthorizationStateReady || it is TdApi.AuthorizationStateWaitPhoneNumber }
@@ -181,7 +183,8 @@ object Telegram {
      * Devuelve false si no se pudo (sin sesión o error), para que Android lo reintente más tarde.
      */
     suspend fun leerSinPantalla(app: ArvikoApp): Boolean {
-        if (leyendo != null) return true
+        // No se lee mientras la app guarda o restaura una copia (u otra tarea): se hará la próxima vez.
+        if (leyendo != null || app.tareas.trabajando) return true
         val prefs = app.getSharedPreferences("telegram", Context.MODE_PRIVATE)
         if (prefs.getStringSet("grupos", emptySet()).isNullOrEmpty()) return true
         val tg = cliente(app)
@@ -208,9 +211,10 @@ object Telegram {
         val resumen = mutableListOf<String>()
         // «Leer más antiguo»: esta vez se leen todos los días elegidos en Ajustes (lo repetido no se guarda dos veces).
         val antiguo = prefs.getBoolean("leer_antiguo", false)
-        val semaforo = kotlinx.coroutines.sync.Semaphore(2)
         // Como mucho 2 lecturas a la vez en total (tramos de un grupo o grupos distintos): no cargar a Telegram.
-        val flujos = kotlinx.coroutines.sync.Semaphore(2)
+        // En teléfonos modestos, 1 (0.22): menos memoria y la pantalla sigue fluida mientras se lee.
+        val semaforo = kotlinx.coroutines.sync.Semaphore(arviko.app.Gama.lecturasALaVez)
+        val flujos = kotlinx.coroutines.sync.Semaphore(arviko.app.Gama.lecturasALaVez)
         val empezo = System.currentTimeMillis()
         val leidos = java.util.concurrent.ConcurrentHashMap<String, Int>()
         val avance = java.util.concurrent.ConcurrentHashMap<Long, Float>()
@@ -248,7 +252,7 @@ object Telegram {
                             }
                             // Transacciones cortas (300 mensajes): así la lista, los favoritos o la ciudad
                             // que toque el usuario no esperan a que termine un lote grande.
-                            exportados.chunked(300).forEach { parte ->
+                            exportados.chunked(arviko.app.Gama.loteGuardado).forEach { parte ->
                                 val r = withContext(Dispatchers.IO) {
                                     app.servicio.importarMensajes(ClienteTelegram.idExportacion(g.chatId), g.nombre, g.tipo, parte,
                                         OpcionesImportacion(diasMaximos = app.ajustes.diasMaximos, posproceso = false))
@@ -261,7 +265,7 @@ object Telegram {
                         // Descargar y guardar a la vez: mientras se guarda un lote, ya se pide el siguiente.
                         suspend fun leerYGuardar(desde: Long, desdeId: Long, alPagina: (Int) -> Unit, despues: (List<TdApi.Message>) -> Unit) =
                             kotlinx.coroutines.coroutineScope {
-                                val canal = kotlinx.coroutines.channels.Channel<List<TdApi.Message>>(2)
+                                val canal = kotlinx.coroutines.channels.Channel<List<TdApi.Message>>(if (arviko.app.Gama.modesta) 1 else 2)
                                 val guardando = launch { for (lote in canal) { guardar(lote); despues(lote) } }
                                 try { tg.mensajes(g.chatId, desde, pausaMs = pausa, desdeId = desdeId, alPagina = alPagina) { canal.send(it) } }
                                 finally { canal.close() }

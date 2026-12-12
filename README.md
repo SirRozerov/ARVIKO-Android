@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/img/arviko-proyecto.png" width="180" alt="Logo del proyecto ARVIKO: la mascota en órbita">
+<img src="docs/img/arviko-shop.png" width="180" alt="Icono de ARVIKO Shop: la mascota empujando un carrito en órbita">
 
 # ARVIKO Shop
 
